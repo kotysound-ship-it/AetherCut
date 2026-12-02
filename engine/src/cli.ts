@@ -80,9 +80,16 @@ async function main() {
       const [name, ...nums] = rest;
       if (!name) throw new Error('예: npm run broll -- "육아템 추천"');
       const dir = findProject(name);
-      console.log("🎞  무료 스톡 영상(Pexels)을 모으는 중… (무료, 비용 없음)");
-      const { picks, missing, total } = await collectBroll(dir, nums.map(Number).filter(Boolean));
-      console.log(`\n✅ B-roll 영상 ${picks.length}/${total}개를 모았습니다.`);
+      console.log("🎞  무료 스톡 영상을 모으는 중… (무료, 비용 없음)");
+      const { picks, missing, total, provider } = await collectBroll(
+        dir,
+        nums.map(Number).filter(Boolean),
+      );
+      const low = picks.filter((p) => p.lowRes).map((p) => p.cut);
+      console.log(`\n✅ B-roll 영상 ${picks.length}/${total}개를 모았습니다. (출처: ${provider})`);
+      if (low.length) {
+        console.log(`   ⚠️ 화질이 낮을 수 있는 컷: ${low.join(", ")} — 바꾸려면 npm run broll -- "${name}" ${low.join(" ")}`);
+      }
       if (missing.length) {
         console.log(`   ⚠️ 못 찾은 컷: ${missing.join(", ")} — 스토리보드 검색어를 바꾸거나 나중에 직접 넣을 수 있습니다.`);
       }

@@ -12,7 +12,7 @@ npm run test-render -- "소재 이름"        # 1080×1920 테스트 영상 만�
 npm run script -- "소재 이름"             # ② 스크립트 3개 버전 만들기 (Claude API, 유료 — 실행 전 예상 비용 확인)
 npm run pick -- "소재 이름" 2             # ② 마음에 드는 버전 고르기
 npm run storyboard -- "소재 이름"         # ③ 컷 단위 스토리보드 만들기 (Claude API, 유료 — 실행 전 예상 비용 확인)
-npm run broll -- "소재 이름"              # ④ 컷별 무료 스톡 영상(Pexels) 모으기 (무료)
+npm run broll -- "소재 이름"              # ④ 컷별 무료 스톡 영상(Pixabay) 모으기 (무료)
 npm run broll -- "소재 이름" 3 7          # ④ 3번·7번 컷 영상만 다른 것으로 바꾸기
 ```
 
