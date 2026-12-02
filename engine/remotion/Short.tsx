@@ -10,7 +10,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { PRESETS, type Style } from "./styles";
+import { FONT, PRESETS, type Style } from "./styles";
 export { PRESETS, type Style };
 
 // 완성 영상 레이아웃. 세부 값은 나중에 앱(§10)과 템플릿(§12)에서 사용자가 조절한다.
@@ -25,17 +25,19 @@ export type ShortCut = {
 export type ShortLine = {
   start: number;
   end: number; // 자막이 사라지는 시각(다음 문장 시작 직전)
-  audio: string;
+  audio: string | null; // null = 목소리 없음(자막만)
   subtitle: string[]; // 줄바꿈된 자막
   highlight: string;
 };
-export type Title = { main: string; sub: string };
+export type Title = { main: string; sub: string; tag?: string }; // tag: "Vlog" 같은 영문 장식 글자
+export type Bgm = { src: string; volume: number };
 
 export type ShortProps = {
   totalSeconds: number;
   cuts: ShortCut[];
   lines: ShortLine[];
   title: Title | null; // 있으면 첫 문장 동안 자막 대신 큰 제목을 띄운다
+  bgm: Bgm | null;
   style: Style;
 };
 
@@ -44,6 +46,7 @@ export const shortDefaults: ShortProps = {
   cuts: [],
   lines: [],
   title: null,
+  bgm: null,
   style: PRESETS.vlog!,
 };
 
@@ -169,6 +172,7 @@ const Subtitle: React.FC<{ line: ShortLine; style: Style }> = ({ line, style }) 
           textAlign: "center",
           fontFamily: s.font,
           fontSize: s.size,
+          fontWeight: s.stroke ? 400 : 500,
           lineHeight: 1.28,
           color: s.color,
           ...outlined(s.stroke, s.shadow),
@@ -190,13 +194,50 @@ const Subtitle: React.FC<{ line: ShortLine; style: Style }> = ({ line, style }) 
   );
 };
 
-/** 첫 화면 제목: 큰 둥근 제목 + 위쪽에 비스듬한 손글씨 보조 문구. */
+/** 첫 화면 제목. tilted: 큰 둥근 제목 + 위쪽에 비스듬한 보조 문구 / stack: 왼쪽 정렬로 보조·제목·장식 글자를 쌓는다. */
 const TitleCard: React.FC<{ title: Title; style: Style }> = ({ title, style }) => {
   const frame = useCurrentFrame();
   const { fps, height } = useVideoConfig();
   const pop = spring({ frame, fps, config: { damping: 12, stiffness: 170 } });
   const subIn = spring({ frame: frame - 5, fps, config: { damping: 14, stiffness: 150 } });
   const t = style.title;
+  const look = (stroke: number, shadow: string) =>
+    stroke ? outlined(stroke, shadow) : { textShadow: "0 3px 12px rgba(0,0,0,0.6), 0 0 3px rgba(0,0,0,0.4)" };
+
+  if (t.layout === "stack") {
+    const fade = interpolate(frame, [0, 10], [0, 1], { extrapolateRight: "clamp" });
+    return (
+      <AbsoluteFill>
+        <div
+          style={{
+            position: "absolute",
+            left: 90,
+            right: 70,
+            top: height * 0.36,
+            color: "#fff",
+            opacity: fade,
+            transform: `translateY(${(1 - fade) * 20}px)`,
+            ...look(0, ""),
+          }}
+        >
+          {title.sub ? (
+            <div style={{ fontFamily: t.subFont, fontSize: t.subSize, fontWeight: 400, marginBottom: 14 }}>
+              <Txt text={title.sub} />
+            </div>
+          ) : null}
+          <div style={{ fontFamily: t.mainFont, fontSize: t.mainSize, fontWeight: t.mainWeight, lineHeight: 1.22 }}>
+            <Txt text={title.main} />
+          </div>
+          {title.tag ? (
+            <div style={{ fontFamily: FONT.serif, fontSize: t.mainSize * 1.6, lineHeight: 1.1, marginTop: 10 }}>
+              {title.tag}
+            </div>
+          ) : null}
+        </div>
+      </AbsoluteFill>
+    );
+  }
+
   return (
     <AbsoluteFill>
       {title.sub ? (
@@ -207,10 +248,9 @@ const TitleCard: React.FC<{ title: Title; style: Style }> = ({ title, style }) =
             right: 90,
             top: height * 0.34,
             fontFamily: t.subFont,
-            fontWeight: 700,
             fontSize: t.subSize,
             color: "#fff",
-            ...outlined(9, "0 4px 12px rgba(0,0,0,0.4)"),
+            ...look(t.stroke ? 9 : 0, "0 4px 12px rgba(0,0,0,0.4)"),
             transform: `rotate(${t.subTilt}deg) translateX(${(1 - subIn) * -40}px)`,
             transformOrigin: "left center",
             opacity: subIn,
@@ -228,9 +268,10 @@ const TitleCard: React.FC<{ title: Title; style: Style }> = ({ title, style }) =
           textAlign: "center",
           fontFamily: t.mainFont,
           fontSize: t.mainSize,
+          fontWeight: t.mainWeight,
           lineHeight: 1.15,
           color: "#fff",
-          ...outlined(14, "0 6px 18px rgba(0,0,0,0.5)"),
+          ...look(t.stroke, "0 6px 18px rgba(0,0,0,0.5)"),
           transform: `scale(${interpolate(pop, [0, 1], [0.8, 1])})`,
           opacity: Math.min(1, pop * 1.5),
         }}
@@ -241,10 +282,29 @@ const TitleCard: React.FC<{ title: Title; style: Style }> = ({ title, style }) =
   );
 };
 
-export const Short: React.FC<ShortProps> = ({ cuts, lines, title, style }) => {
+/** 배경음악: 0.5초 동안 커지고 끝 1.5초 동안 작아진다. */
+const Music: React.FC<{ bgm: Bgm }> = ({ bgm }) => {
+  const { fps, durationInFrames } = useVideoConfig();
+  return (
+    <Audio
+      src={staticFile(bgm.src)}
+      loop
+      volume={(f) =>
+        bgm.volume *
+        interpolate(f, [0, fps * 0.5, durationInFrames - fps * 1.5, durationInFrames], [0, 1, 1, 0], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        })
+      }
+    />
+  );
+};
+
+export const Short: React.FC<ShortProps> = ({ cuts, lines, title, bgm, style }) => {
   const { fps, durationInFrames } = useVideoConfig();
   return (
     <AbsoluteFill style={{ backgroundColor: "#000" }}>
+      {bgm ? <Music bgm={bgm} /> : null}
       {cuts.map((c, i) => {
         const from = sec(c.start, fps);
         const to = i === cuts.length - 1 ? durationInFrames : sec(c.end, fps);
@@ -262,7 +322,7 @@ export const Short: React.FC<ShortProps> = ({ cuts, lines, title, style }) => {
         const showTitle = i === 0 && title?.main;
         return (
           <Sequence key={`line-${i}`} from={from} durationInFrames={Math.max(1, to - from)} layout="none">
-            <Audio src={staticFile(l.audio)} />
+            {l.audio ? <Audio src={staticFile(l.audio)} /> : null}
             {showTitle ? <TitleCard title={title} style={style} /> : <Subtitle line={l} style={style} />}
           </Sequence>
         );

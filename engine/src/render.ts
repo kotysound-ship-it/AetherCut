@@ -71,76 +71,115 @@ export async function renderTestVideo(projectDir: string): Promise<string> {
 }
 
 const TAIL = 0.6; // 마지막 말 뒤 여유(초)
+const GAP = 0.15; // 문장 사이 쉬는 시간(초)
 
-export type RenderOptions = { preset: string; title: Title | null; emoji: string[] };
+/** 영상의 문장 하나: 길이와 (있으면) 목소리 파일 */
+export type Beat = { line: number; text: string; duration: number; audio: string | null };
 
-/** 스토리보드 + 나레이션 + 손질한 B-roll → 완성 영상 설계도의 입력값 */
+/** 목소리 없이 자막만 쓸 때: 읽기 편한 시간 = 1초 + 글자당 0.14초 (최소 2초) */
+export function readingSeconds(text: string): number {
+  return Math.max(2, 1 + text.replace(/\s/g, "").length * 0.14);
+}
+
+export type RenderOptions = {
+  preset: string;
+  title: Title | null;
+  emoji: string[];
+  bgm: string | null; // 프로젝트 폴더 기준 배경음악 파일
+  voice: boolean; // false = 자막 + 배경음악만
+};
+
+/** 문장들 + 스토리보드 + 손질한 B-roll → 완성 영상 설계도의 입력값. 컷 시간은 문장 길이를 나눠 갖는다. */
 export function buildShortProps(
   board: Storyboard,
-  narration: Narration,
+  beats: Beat[],
   broll: Map<number, string>,
-  opts: RenderOptions = { preset: "vlog", title: null, emoji: [] },
+  opts: RenderOptions,
 ): ShortProps {
   const style = PRESETS[opts.preset];
   if (!style) throw new Error(`스타일 이름은 ${Object.keys(PRESETS).join(", ")} 중 하나로 적어 주세요.`);
   const lines: ShortLine[] = [];
+  const cuts: ShortCut[] = [];
+  const r = (n: number) => Math.round(n * 1000) / 1000;
   let t = 0;
-  narration.lines.forEach((l, i) => {
-    const cut = board.cuts.find((c) => c.line === l.line);
-    const next = t + l.duration + narration.gap;
+  beats.forEach((b, i) => {
+    const last = i === beats.length - 1;
+    const span = b.duration + (last ? TAIL : GAP);
     const emoji = opts.emoji[i] ?? "";
     // 이모지는 자막에만 붙인다(나레이션으로 읽히지 않게).
-    const wrapped = wrapSubtitle(l.text, style.maxChars);
+    const wrapped = wrapSubtitle(b.text, style.maxChars);
     if (emoji) wrapped[wrapped.length - 1] += emoji;
-    lines.push({
-      start: Math.round(t * 1000) / 1000,
-      end: Math.round((i === narration.lines.length - 1 ? t + l.duration + TAIL : next) * 1000) / 1000,
-      audio: l.file,
-      subtitle: wrapped,
-      highlight: cut?.highlight ?? "",
+    const firstCut = board.cuts.find((c) => c.line === b.line);
+    lines.push({ start: r(t), end: r(t + span), audio: b.audio, subtitle: wrapped, highlight: firstCut?.highlight ?? "" });
+    const mine = board.cuts.filter((c) => c.line === b.line);
+    mine.forEach((c, k) => {
+      cuts.push({
+        index: c.index,
+        start: r(t + (span * k) / mine.length),
+        end: r(t + (span * (k + 1)) / mine.length),
+        src: broll.get(c.index) ?? null,
+        transition: c.transition,
+        overlay: c.text_overlay,
+      });
     });
-    t = next;
+    t += span;
   });
-  const totalSeconds = Math.round((t - narration.gap + TAIL) * 1000) / 1000;
-  const cuts: ShortCut[] = board.cuts.map((c) => ({
-    index: c.index,
-    start: c.start,
-    end: c.end,
-    src: broll.get(c.index) ?? null,
-    transition: c.transition,
-    overlay: c.text_overlay,
-  }));
-  return { ...shortDefaults, totalSeconds, cuts, lines, title: opts.title?.main ? opts.title : null, style };
+  const bgm = opts.bgm ? { src: opts.bgm, volume: opts.voice ? 0.12 : 0.55 } : null;
+  return { ...shortDefaults, totalSeconds: r(t), cuts, lines, title: opts.title?.main ? opts.title : null, bgm, style };
 }
 
-export async function renderFinal(projectDir: string): Promise<{ out: string; props: ShortProps }> {
+/** audio/ 안의 bgm.mp3 · bgm.m4a · bgm.wav 중 있는 것 */
+export function findBgm(projectDir: string): string | null {
+  for (const ext of ["mp3", "m4a", "wav", "aac"]) {
+    const rel = path.join("audio", `bgm.${ext}`);
+    if (fs.existsSync(path.join(projectDir, rel))) return rel;
+  }
+  return null;
+}
+
+export async function renderFinal(projectDir: string): Promise<{ out: string; props: ShortProps; voice: boolean }> {
   const read = <T,>(rel: string, hint: string): T => {
     const f = path.join(projectDir, rel);
     if (!fs.existsSync(f)) throw new Error(hint);
     return JSON.parse(fs.readFileSync(f, "utf8")) as T;
   };
+  const meta = JSON.parse(fs.readFileSync(path.join(projectDir, "project.json"), "utf8"));
+  const voice = meta.look?.voice !== false;
   const board = read<Storyboard>("03_storyboard.json", "아직 스토리보드가 없습니다. npm run storyboard 를 먼저 실행해 주세요.");
-  const narration = read<Narration>("audio/narration.json", "아직 나레이션이 없습니다. npm run narrate 를 먼저 실행해 주세요.");
-  if (board.estimated) {
-    throw new Error("스토리보드 시간이 아직 예상값입니다. npm run narrate 를 다시 실행해 시간을 맞춰 주세요.");
+  const script = read<SavedScript>("02_script.json", "아직 스크립트가 없습니다.");
+  if (!script.selected) throw new Error("스크립트 버전을 아직 고르지 않았습니다. npm run pick 으로 골라 주세요.");
+  const chosen = script.versions[script.selected - 1]!;
+  const bgm = findBgm(projectDir);
+
+  let beats: Beat[];
+  if (voice) {
+    const narration = read<Narration>(
+      "audio/narration.json",
+      '아직 나레이션이 없습니다. npm run narrate 를 먼저 실행하거나, 목소리 없이 만들려면 npm run voice-off -- "프로젝트 이름"',
+    );
+    beats = narration.lines.map((l) => ({ line: l.line, text: l.text, duration: l.duration, audio: l.file }));
+  } else {
+    beats = chosen.lines.map((l, i) => ({ line: i + 1, text: l.text, duration: readingSeconds(l.text), audio: null }));
+    if (!bgm) console.log("   ⚠️ 목소리도 배경음악도 없어 소리 없는 영상이 됩니다. 배경음악 넣기: npm run bgm");
   }
 
-  console.log("1/3 배경 영상 손질하기 (처음 한 번만 오래 걸림)");
-  const broll = await prepareBroll(projectDir);
-  const missing = board.cuts.filter((c) => !broll.has(c.index)).map((c) => c.index);
-  if (missing.length) console.log(`   ⚠️ 영상이 없는 컷(검은 화면): ${missing.join(", ")}`);
-
-  console.log("2/3 조립하고 렌더하기");
-  const meta = JSON.parse(fs.readFileSync(path.join(projectDir, "project.json"), "utf8"));
-  const script = read<SavedScript>("02_script.json", "아직 스크립트가 없습니다.");
-  const chosen = script.versions[(script.selected ?? 1) - 1]!;
-  const props = buildShortProps(board, narration, broll, {
+  const props = buildShortProps(board, beats, new Map(), {
     preset: meta.look?.preset ?? "vlog",
     title: meta.title ?? null,
     emoji: chosen.lines.map((l) => (l as { emoji?: string }).emoji ?? ""),
+    bgm,
+    voice,
   });
+
+  console.log("1/3 배경 영상 손질하기 (처음 한 번만 오래 걸림)");
+  const broll = await prepareBroll(projectDir, new Map(props.cuts.map((c) => [c.index, c.end - c.start])));
+  for (const c of props.cuts) c.src = broll.get(c.index) ?? null;
+  const missing = props.cuts.filter((c) => !c.src).map((c) => c.index);
+  if (missing.length) console.log(`   ⚠️ 영상이 없는 컷(검은 화면): ${missing.join(", ")}`);
+
+  console.log("2/3 조립하고 렌더하기");
   const out = path.join(projectDir, "output", "final.mp4");
   await renderComposition(projectDir, "Short", props as unknown as Record<string, unknown>, out);
   console.log("3/3 완료");
-  return { out, props };
+  return { out, props, voice };
 }

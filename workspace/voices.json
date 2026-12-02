@@ -36,7 +36,7 @@
     "gender": "female",
     "age": "young",
     "style": "sassy, social_media, american",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/FGY2WhTYpPnrIDTdsKH5/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiI2NzM0MTc1OS1hZDA4LTQxYTUtYmU2ZS1kZTEyZmU0NDg2MTgubXAzIiwidGltZXN0YW1wIjoxNzk2MTczMjAwMDAwMDAwfQ%3D%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/FGY2WhTYpPnrIDTdsKH5/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiI2NzM0MTc1OS1hZDA4LTQxYTUtYmU2ZS1kZTEyZmU0NDg2MTgubXAzIiwidGltZXN0YW1wIjoxNzk2MTc2ODAwMDAwMDAwfQ%3D%3D",
     "source": "내 목록"
   },
   {
@@ -46,7 +46,7 @@
     "gender": "male",
     "age": "young",
     "style": "hyped, conversational, australian",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/IKne3meq5aSn9XLyUdCD/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiIxMDJkZTZmMi0yMmVkLTQzZTAtYTFmMS0xMTFmYTc1YzU0ODEubXAzIiwidGltZXN0YW1wIjoxNzk2MTczMjAwMDAwMDAwfQ%3D%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/IKne3meq5aSn9XLyUdCD/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiIxMDJkZTZmMi0yMmVkLTQzZTAtYTFmMS0xMTFmYTc1YzU0ODEubXAzIiwidGltZXN0YW1wIjoxNzk2MTc2ODAwMDAwMDAwfQ%3D%3D",
     "source": "내 목록"
   },
   {
@@ -56,7 +56,7 @@
     "gender": "male",
     "age": "middle_aged",
     "style": "mature, narrative_story, british",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/JBFqnCBsd6RMkjVDRZzb/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiJlNjIwNmQxYS0wNzIxLTQ3ODctYWFmYi0wNmE2ZTcwNWNhYzUubXAzIiwidGltZXN0YW1wIjoxNzk2MTczMjAwMDAwMDAwfQ%3D%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/JBFqnCBsd6RMkjVDRZzb/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiJlNjIwNmQxYS0wNzIxLTQ3ODctYWFmYi0wNmE2ZTcwNWNhYzUubXAzIiwidGltZXN0YW1wIjoxNzk2MTc2ODAwMDAwMDAwfQ%3D%3D",
     "source": "내 목록"
   },
   {
@@ -166,7 +166,7 @@
     "gender": "male",
     "age": "middle_aged",
     "style": "classy, social_media, american",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/nPczCjzI2devNBz1zQrb/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiIyZGQzZTcyYy00ZmQzLTQyZjEtOTNlYS1hYmM1ZDRlNWFhMWQubXAzIiwidGltZXN0YW1wIjoxNzk2MTczMjAwMDAwMDAwfQ%3D%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/nPczCjzI2devNBz1zQrb/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiIyZGQzZTcyYy00ZmQzLTQyZjEtOTNlYS1hYmM1ZDRlNWFhMWQubXAzIiwidGltZXN0YW1wIjoxNzk2MTc2ODAwMDAwMDAwfQ%3D%3D",
     "source": "내 목록"
   },
   {
@@ -176,7 +176,7 @@
     "gender": "male",
     "age": "middle_aged",
     "style": "formal, informative_educational, british",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/onwK4e9ZLuTAKqWW03F9/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiI3ZWVlMDIzNi0xYTcyLTRiODYtYjMwMy01ZGNhZGMwMDdiYTkubXAzIiwidGltZXN0YW1wIjoxNzk2MTczMjAwMDAwMDAwfQ%3D%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/onwK4e9ZLuTAKqWW03F9/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiI3ZWVlMDIzNi0xYTcyLTRiODYtYjMwMy01ZGNhZGMwMDdiYTkubXAzIiwidGltZXN0YW1wIjoxNzk2MTc2ODAwMDAwMDAwfQ%3D%3D",
     "source": "내 목록"
   },
   {
@@ -293,7 +293,7 @@
     "gender": "male",
     "age": "middle_aged",
     "style": "calm, narrative_story",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/agNiqsnsegqkP6x9xBt5/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI0M2U0ZTVmNjIxZjk0ZjA3OWI2MGE4ZTRjZjFiYjA4MiIsImZpbGVuYW1lIjoiMnp4V0tkbHFkVHQ2NVlvaVNoTzQubXAzIiwidGltZXN0YW1wIjoxNzk2MTczMjAwMDAwMDAwfQ%3D%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/agNiqsnsegqkP6x9xBt5/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI0M2U0ZTVmNjIxZjk0ZjA3OWI2MGE4ZTRjZjFiYjA4MiIsImZpbGVuYW1lIjoiMnp4V0tkbHFkVHQ2NVlvaVNoTzQubXAzIiwidGltZXN0YW1wIjoxNzk2MTc2ODAwMDAwMDAwfQ%3D%3D",
     "source": "공유 라이브러리(유료 요금제)",
     "publicOwnerId": "25a377b5fc8e71662fa04aef075e9be0b760bd097d8211cf256bd76fc1ed8c98"
   },
@@ -315,7 +315,7 @@
     "gender": "male",
     "age": "young",
     "style": "chill, narrative_story",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/9wRywvNDV9ZqRYcUarba/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI2YTljMjNiZDE1NjE0MDIzOTE0ZTEyMTI1MWRhNTdiYiIsImZpbGVuYW1lIjoiMmFmMTE2MmYtMGFmNi00ZGIyLThlZmMtMmE3YmQzNGI5ZjllLm1wMyIsInRpbWVzdGFtcCI6MTc5NjE3MzIwMDAwMDAwMH0%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/9wRywvNDV9ZqRYcUarba/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI2YTljMjNiZDE1NjE0MDIzOTE0ZTEyMTI1MWRhNTdiYiIsImZpbGVuYW1lIjoiMmFmMTE2MmYtMGFmNi00ZGIyLThlZmMtMmE3YmQzNGI5ZjllLm1wMyIsInRpbWVzdGFtcCI6MTc5NjE3NjgwMDAwMDAwMH0%3D",
     "source": "공유 라이브러리(유료 요금제)",
     "publicOwnerId": "194644cbaf9e851bdb3f3602b7b2f4d7f65c8de891eb61ecc919b0b563a944dc"
   },
@@ -392,7 +392,7 @@
     "gender": "male",
     "age": "middle_aged",
     "style": "chill, informative_educational",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/FIuuCS62YwS9XKoQzTbD/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI5NjQ3YTk4MWRkYjM0YjU3OGY3ZjJiNmQzNTdlMzZjMCIsImZpbGVuYW1lIjoiMDdkNzJiNjItMWU4YS00YmI3LTkxMTQtYTBmOWRhNDI0NWY4Lm1wMyIsInRpbWVzdGFtcCI6MTc5NjE3MzIwMDAwMDAwMH0%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/FIuuCS62YwS9XKoQzTbD/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI5NjQ3YTk4MWRkYjM0YjU3OGY3ZjJiNmQzNTdlMzZjMCIsImZpbGVuYW1lIjoiMDdkNzJiNjItMWU4YS00YmI3LTkxMTQtYTBmOWRhNDI0NWY4Lm1wMyIsInRpbWVzdGFtcCI6MTc5NjE3NjgwMDAwMDAwMH0%3D",
     "source": "공유 라이브러리(유료 요금제)",
     "publicOwnerId": "0a3fcfc1bfb04670386623fbecd75a064619cd129d5313822840b5aaca6bf1cd"
   },
@@ -425,7 +425,7 @@
     "gender": "male",
     "age": "young",
     "style": "crisp, narrative_story",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/nuOT4mQEuQlPQtsIYH0a/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiJhMWNmZTYxM2VmY2Q0ZDc4OWYwYmY0M2NlODIxZDg4ZiIsImZpbGVuYW1lIjoiUW8xVDFjdlZwOEN3aWZJQUwxcG8ubXAzIiwidGltZXN0YW1wIjoxNzk2MTczMjAwMDAwMDAwfQ%3D%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/nuOT4mQEuQlPQtsIYH0a/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiJhMWNmZTYxM2VmY2Q0ZDc4OWYwYmY0M2NlODIxZDg4ZiIsImZpbGVuYW1lIjoiUW8xVDFjdlZwOEN3aWZJQUwxcG8ubXAzIiwidGltZXN0YW1wIjoxNzk2MTc2ODAwMDAwMDAwfQ%3D%3D",
     "source": "공유 라이브러리(유료 요금제)",
     "publicOwnerId": "321935d3a8c76acfe50c02d8a90eff7e7d71dbb2f7468fd2b9461bb89ba652c4"
   },
@@ -447,7 +447,7 @@
     "gender": "female",
     "age": "young",
     "style": "calm, conversational",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/9XzsrrLgecsKnylK9yxi/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI4NGVjMGM0YzlhY2E0YWEyOWEzYTliYzI5NGMxYjM3OSIsImZpbGVuYW1lIjoiZTg0NTUzOTctY2RhMC00MTE2LThiZDktMGYzM2U1MGE1ODhlLm1wMyIsInRpbWVzdGFtcCI6MTc5NjE3MzIwMDAwMDAwMH0%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/9XzsrrLgecsKnylK9yxi/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI4NGVjMGM0YzlhY2E0YWEyOWEzYTliYzI5NGMxYjM3OSIsImZpbGVuYW1lIjoiZTg0NTUzOTctY2RhMC00MTE2LThiZDktMGYzM2U1MGE1ODhlLm1wMyIsInRpbWVzdGFtcCI6MTc5NjE3NjgwMDAwMDAwMH0%3D",
     "source": "공유 라이브러리(유료 요금제)",
     "publicOwnerId": "1bc1fbe6e593c3c35ef490e05ea0d5bbdee5146e32a2fb0506a640423d0f733b"
   },
@@ -480,7 +480,7 @@
     "gender": "female",
     "age": "middle_aged",
     "style": "gentle, narrative_story",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/ksGr5ZY5F2lqnzvPRiPg/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiJhNDE3MzJhNGI0YmI0MzA5OWI4NDFkODM4ZjQ1NWRjYyIsImZpbGVuYW1lIjoiQmlJQlBFN1lYc3dDVzBSYXBIdUEubXAzIiwidGltZXN0YW1wIjoxNzk2MTczMjAwMDAwMDAwfQ%3D%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/ksGr5ZY5F2lqnzvPRiPg/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiJhNDE3MzJhNGI0YmI0MzA5OWI4NDFkODM4ZjQ1NWRjYyIsImZpbGVuYW1lIjoiQmlJQlBFN1lYc3dDVzBSYXBIdUEubXAzIiwidGltZXN0YW1wIjoxNzk2MTc2ODAwMDAwMDAwfQ%3D%3D",
     "source": "공유 라이브러리(유료 요금제)",
     "publicOwnerId": "fc3a02844c76419867d30dc820deb028dad119fdfa3204ad5a5d56603c8da6d5"
   },
@@ -502,7 +502,7 @@
     "gender": "male",
     "age": "middle_aged",
     "style": "casual, conversational",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/QzNbwe6PI5pPYz1odH4j/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiIxYWZiMmFjOWU2OGM0M2ViOTZjYWJhNDY2NmViOWJjMiIsImZpbGVuYW1lIjoiNzVhNTFjMjMtZWY3Ny00ODg5LTkzM2EtNDdhNDk2ZDI1ODZiLm1wMyIsInRpbWVzdGFtcCI6MTc5NjE3MzIwMDAwMDAwMH0%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/QzNbwe6PI5pPYz1odH4j/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiIxYWZiMmFjOWU2OGM0M2ViOTZjYWJhNDY2NmViOWJjMiIsImZpbGVuYW1lIjoiNzVhNTFjMjMtZWY3Ny00ODg5LTkzM2EtNDdhNDk2ZDI1ODZiLm1wMyIsInRpbWVzdGFtcCI6MTc5NjE3NjgwMDAwMDAwMH0%3D",
     "source": "공유 라이브러리(유료 요금제)",
     "publicOwnerId": "8c2240010d2f2a3320fcdfb191098619917db247558123a0334bd323d47c5288"
   },
@@ -513,7 +513,7 @@
     "gender": "female",
     "age": "young",
     "style": "confident, social_media",
-    "preview": "https://api.us.elevenlabs.io/v1/voices/bXlqbMLSTwvubDnZjwBb/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI4OWJkOWRhNmVmYWI0M2JjYjdkMjNmZjY3NDIzNjFhNCIsImZpbGVuYW1lIjoiMjNhMzBjNzEtNzA1ZS00NWRlLTlhYjQtNzg3ZDQ3MGFmZDZiLm1wMyIsInRpbWVzdGFtcCI6MTc5NjE3MzIwMDAwMDAwMH0%3D",
+    "preview": "https://api.us.elevenlabs.io/v1/voices/bXlqbMLSTwvubDnZjwBb/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI4OWJkOWRhNmVmYWI0M2JjYjdkMjNmZjY3NDIzNjFhNCIsImZpbGVuYW1lIjoiMjNhMzBjNzEtNzA1ZS00NWRlLTlhYjQtNzg3ZDQ3MGFmZDZiLm1wMyIsInRpbWVzdGFtcCI6MTc5NjE3NjgwMDAwMDAwMH0%3D",
     "source": "공유 라이브러리(유료 요금제)",
     "publicOwnerId": "5a7f43c94b8baf44510a54e60d5525fe8c48c7ca5595af395731aaa86e26c177"
   },

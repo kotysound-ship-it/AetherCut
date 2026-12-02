@@ -64,7 +64,12 @@ export function findProject(query: string): string {
     .map((e) => e.name.normalize("NFC"))
     .sort()
     .reverse();
-  const hit = all.find((n) => n === q) ?? all.find((n) => n.includes(cleanName(q)));
+  // 1) 폴더 이름 그대로 2) 날짜를 뺀 이름이 정확히 같은 것 3) 이름이 들어 있는 것 (각각 최신 순)
+  const want = cleanName(q);
+  const hit =
+    all.find((n) => n === q) ??
+    all.find((n) => n.replace(/^\d{4}-\d{2}-\d{2}_/, "") === want) ??
+    all.find((n) => n.includes(want));
   if (!hit) {
     throw new Error(
       `"${query}" 프로젝트를 찾지 못했습니다. 지금 있는 프로젝트: ${all.join(", ") || "(없음)"}`,

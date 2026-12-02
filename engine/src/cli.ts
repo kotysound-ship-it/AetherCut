@@ -156,19 +156,19 @@ async function main() {
       return;
     }
     case "title": {
-      // npm run title -- "프로젝트 이름" "큰 제목" "보조 문구(선택)"   → 빈 제목 "" 이면 제목 화면 끄기
-      const [name, main, sub = ""] = rest;
+      // npm run title -- "프로젝트 이름" "큰 제목" "보조 문구(선택)" "장식 영문(선택, 예: Vlog)"   → 빈 제목 "" 이면 끄기
+      const [name, main, sub = "", tag = ""] = rest;
       if (!name || main === undefined) throw new Error('예: npm run title -- "육아템 추천" "아기 치즈 호빵👶" "두부와 당근을 넣은"');
       const dir = findProject(name);
       const file = path.join(dir, "project.json");
       const meta = JSON.parse(fs.readFileSync(file, "utf8"));
-      meta.title = main ? { main, sub } : null;
+      meta.title = main ? { main, sub, ...(tag ? { tag } : {}) } : null;
       fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
       console.log(main ? `✅ 첫 화면 제목: "${main}"${sub ? ` / 보조: "${sub}"` : ""}` : "✅ 첫 화면 제목을 껐습니다.");
       return;
     }
     case "look": {
-      // npm run look -- "프로젝트 이름" vlog|punchy
+      // npm run look -- "프로젝트 이름" vlog|punchy|minimal
       const [name, preset] = rest;
       if (!name || !preset || !(preset in PRESETS)) {
         throw new Error(`예: npm run look -- "육아템 추천" vlog   (고를 수 있는 스타일: ${Object.keys(PRESETS).join(", ")})`);
@@ -180,21 +180,81 @@ async function main() {
       console.log(`✅ 영상 스타일을 "${preset}"(으)로 정했습니다. 다시 만들기: npm run render -- "${name}"`);
       return;
     }
+    case "voice-off":
+    case "voice-on": {
+      // 목소리 없이 자막 + 배경음악만 / 다시 나레이션 쓰기
+      const name = rest.join(" ").trim();
+      if (!name) throw new Error(`예: npm run ${command} -- "육아템 추천"`);
+      const file = path.join(findProject(name), "project.json");
+      const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+      meta.look = { ...(meta.look ?? {}), voice: command === "voice-on" };
+      fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
+      console.log(
+        command === "voice-on"
+          ? "✅ AI 나레이션을 씁니다."
+          : "✅ 목소리 없이 자막 + 배경음악으로 만듭니다. 자막은 읽기 편한 속도로 자동으로 맞춥니다.",
+      );
+      console.log(`   다시 만들기: npm run render -- "${name}"`);
+      return;
+    }
+    case "bgm": {
+      // npm run bgm -- "프로젝트 이름" "음악 파일 경로" "출처·라이선스"
+      const [name, src, license] = rest;
+      if (!name || !src || !license) {
+        throw new Error(
+          '예: npm run bgm -- "육아템 추천" "/Users/.../song.mp3" "YouTube 오디오 보관함 · 저작자 표시 불필요"\n   (상업적 사용이 허락된 음악만 넣어 주세요. 출처·라이선스는 credits.md에 기록됩니다)',
+        );
+      }
+      const dir = findProject(name);
+      const from = path.resolve(src.replace(/^~(?=\/)/, process.env.HOME ?? "~"));
+      if (!fs.existsSync(from)) throw new Error(`음악 파일을 찾지 못했습니다: ${from}`);
+      const ext = path.extname(from).slice(1).toLowerCase();
+      if (!["mp3", "m4a", "wav", "aac"].includes(ext)) throw new Error("mp3, m4a, wav, aac 파일만 넣을 수 있습니다.");
+      for (const e of ["mp3", "m4a", "wav", "aac"]) fs.rmSync(path.join(dir, "audio", `bgm.${e}`), { force: true });
+      fs.mkdirSync(path.join(dir, "audio"), { recursive: true });
+      fs.copyFileSync(from, path.join(dir, "audio", `bgm.${ext}`));
+      writeBgmCredits(dir, path.basename(from), license);
+      console.log(`✅ 배경음악을 넣었습니다: ${path.basename(from)}`);
+      console.log(`   출처 기록: ${path.join(dir, "credits.md")}`);
+      console.log(`   다시 만들기: npm run render -- "${name}"`);
+      return;
+    }
     case "render": {
       const name = rest.join(" ").trim();
       if (!name) throw new Error('예: npm run render -- "육아템 추천"');
-      const { out, props } = await renderFinal(findProject(name));
+      const { out, props, voice } = await renderFinal(findProject(name));
       console.log(`\n✅ 완성 영상을 만들었습니다. (${props.totalSeconds.toFixed(1)}초 · 컷 ${props.cuts.length}개)`);
+      console.log(
+        `   스타일: ${props.style.name} · 소리: ${voice ? "AI 나레이션" : "목소리 없음"}${props.bgm ? " + 배경음악" : ""}`,
+      );
       console.log(`   위치: ${out}`);
       console.log(`   바로 보기: open "${out}"`);
       return;
     }
     default:
       console.log(
-        "사용할 수 있는 명령: new, test-render, script, pick, storyboard, broll, voices, voice, narrate, listen, title, look, render",
+        "사용할 수 있는 명령: new, test-render, script, pick, storyboard, broll, voices, voice, narrate, listen, title, look, voice-off, voice-on, bgm, render",
       );
       process.exitCode = 1;
   }
+}
+
+function writeBgmCredits(dir: string, file: string, license: string) {
+  const f = path.join(dir, "credits.md");
+  const cur = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "# 출처 기록 (credits)\n";
+  const block = [
+    "<!-- bgm:begin -->",
+    "## 배경음악",
+    "",
+    "| 파일 | 원래 파일 이름 | 출처·라이선스 |",
+    "|---|---|---|",
+    `| audio/bgm.* | ${file} | ${license} |`,
+    "<!-- bgm:end -->",
+  ].join("\n");
+  const next = cur.includes("<!-- bgm:begin -->")
+    ? cur.replace(/<!-- bgm:begin -->[\s\S]*?<!-- bgm:end -->/, block)
+    : `${cur.trimEnd()}\n\n${block}\n`;
+  fs.writeFileSync(f, next);
 }
 
 main().catch((err: unknown) => {
