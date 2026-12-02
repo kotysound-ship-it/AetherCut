@@ -5,6 +5,7 @@ import { collectBroll } from "./broll.js";
 import { createProject, findProject } from "./project.js";
 import { renderFinal, renderTestVideo } from "./render.js";
 import { chooseCandidate, runResearch } from "./research.js";
+import { analyzeReference } from "./rea.js";
 import { STYLE_QUERY, composeMusic, installBgm, listenMusic, pickMusic, searchMusic } from "./music.js";
 import { generateScript, measure, pickVersion } from "./script.js";
 import { generateStoryboard } from "./storyboard.js";
@@ -262,6 +263,21 @@ async function main() {
       if (!r) return;
       console.log(`✅ ${r.seconds}초짜리 배경음악을 만들어 넣었습니다: ${r.title}`);
       console.log(`   영상에 반영: npm run render -- "${name}"`);
+      return;
+    }
+    case "rea": {
+      // npm run rea -- "영상 파일 경로" ["레퍼런스 이름"]
+      const [file, name] = rest;
+      if (!file) {
+        throw new Error('영상 파일을 함께 적어 주세요. 예: npm run rea -- "~/Downloads/레퍼런스.mp4" "브이로그 레퍼런스"\n   (Finder에서 파일을 터미널 창으로 끌어다 놓으면 경로가 자동으로 들어갑니다)');
+      }
+      console.log("🎬 레퍼런스 영상을 분석하는 중… (1분짜리 영상 기준 10~30초)");
+      const { dir, analysis } = await analyzeReference(file, name?.trim());
+      const s = analysis.stats;
+      console.log(`\n✅ 분석했습니다: ${analysis.source.duration.toFixed(1)}초 · 컷 ${s.count}개 · 평균 ${s.average}초 · 1분당 ${s.perMinute}번`);
+      console.log(`   가장 짧은 컷 ${s.shortest}초 · 가장 긴 컷 ${s.longest}초 · 3초 넘는 컷 ${s.over3s}개`);
+      console.log("   분석용으로 복사한 영상은 지웠습니다(원래 파일은 그대로).");
+      console.log(`\n   편집 아웃라인 보기: open "${path.join(dir, "outline.md")}"`);
       return;
     }
     case "research": {

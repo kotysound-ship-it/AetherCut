@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "rea": "tsx src/cli.ts rea",
     "research": "tsx src/cli.ts research",
     "choose": "tsx src/cli.ts choose",
     "new": "tsx src/cli.ts new",
