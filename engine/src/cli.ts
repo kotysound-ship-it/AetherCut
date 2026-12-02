@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { PRESETS } from "../remotion/Short.js";
@@ -271,13 +272,36 @@ async function main() {
       if (!file) {
         throw new Error('영상 파일을 함께 적어 주세요. 예: npm run rea -- "~/Downloads/레퍼런스.mp4" "브이로그 레퍼런스"\n   (Finder에서 파일을 터미널 창으로 끌어다 놓으면 경로가 자동으로 들어갑니다)');
       }
+      // 파일이 아니면 우리 프로젝트 이름으로 보고 그 완성 영상을 쓴다(긴 경로를 붙여넣지 않아도 되게).
+      let input = file.trim();
+      let refName = name?.trim();
+      const asPath = path.resolve(input.replace(/^~(?=\/)/, process.env.HOME ?? "~"));
+      if (!fs.existsSync(asPath) && !/[\\/]/.test(input)) {
+        let proj: string | null = null;
+        try {
+          proj = findProject(input);
+        } catch {
+          proj = null;
+        }
+        const video = proj && path.join(proj, "output", "final.mp4");
+        if (!video || !fs.existsSync(video)) {
+          throw new Error(
+            `"${input}" 영상 파일을 찾지 못했습니다. 파일을 터미널 창으로 끌어다 놓아 경로를 넣거나, 완성 영상이 있는 프로젝트 이름을 적어 주세요.`,
+          );
+        }
+        input = video;
+        refName ||= `${path.basename(proj!).replace(/^\d{4}-\d{2}-\d{2}_/, "")} 분석`;
+        console.log(`   프로젝트 "${path.basename(proj!)}"의 완성 영상을 분석합니다.`);
+      }
       console.log("🎬 레퍼런스 영상을 분석하는 중… (1분짜리 영상 기준 10~30초)");
-      const { dir, analysis } = await analyzeReference(file, name?.trim());
+      const { dir, analysis } = await analyzeReference(input, refName);
       const s = analysis.stats;
       console.log(`\n✅ 분석했습니다: ${analysis.source.duration.toFixed(1)}초 · 컷 ${s.count}개 · 평균 ${s.average}초 · 1분당 ${s.perMinute}번`);
       console.log(`   가장 짧은 컷 ${s.shortest}초 · 가장 긴 컷 ${s.longest}초 · 3초 넘는 컷 ${s.over3s}개`);
       console.log("   분석용으로 복사한 영상은 지웠습니다(원래 파일은 그대로).");
-      console.log(`\n   편집 아웃라인 보기: open "${path.join(dir, "outline.md")}"`);
+      const outline = path.join(dir, "outline.md");
+      console.log(`\n   편집 아웃라인(컷 표)을 엽니다: ${outline}`);
+      spawn("open", [outline], { stdio: "ignore", detached: true }).unref();
       return;
     }
     case "research": {
