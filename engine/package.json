@@ -20,7 +20,8 @@
     "look": "tsx src/cli.ts look",
     "voice-off": "tsx src/cli.ts voice-off",
     "voice-on": "tsx src/cli.ts voice-on",
-    "bgm": "tsx src/cli.ts bgm"
+    "bgm": "tsx src/cli.ts bgm",
+    "upload": "tsx src/cli.ts upload"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

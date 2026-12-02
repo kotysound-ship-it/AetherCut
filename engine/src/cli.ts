@@ -6,6 +6,7 @@ import { createProject, findProject } from "./project.js";
 import { renderFinal, renderTestVideo } from "./render.js";
 import { generateScript, measure, pickVersion } from "./script.js";
 import { generateStoryboard } from "./storyboard.js";
+import { makeUploadPackage } from "./upload.js";
 import { listVoices, listen, narrate, previewVoice, setProjectVoice } from "./voice.js";
 
 const argv = process.argv.slice(2);
@@ -132,10 +133,13 @@ async function main() {
     case "narrate": {
       // npm run narrate -- "프로젝트 이름"        → 바뀐 문장만 만들기
       // npm run narrate -- "프로젝트 이름" 3 5    → 3번·5번 문장 다시 만들기
+      // npm run narrate -- "프로젝트 이름" 전체   → 모든 문장 다시 만들기
       const [name, ...nums] = rest;
       if (!name) throw new Error('예: npm run narrate -- "육아템 추천"');
       const dir = findProject(name);
-      const r = await narrate(dir, nums.map(Number).filter(Boolean), autoYes);
+      // "전체" = 모든 문장 다시 만들기(예: 유료 요금제로 바꾼 뒤)
+      const redo = nums.includes("전체") ? Array.from({ length: 999 }, (_, i) => i + 1) : nums.map(Number).filter(Boolean);
+      const r = await narrate(dir, redo, autoYes);
       if (!r) return;
       const { narration, board } = r;
       console.log(`\n✅ 나레이션 ${narration.lines.length}문장 · 총 ${narration.totalSeconds.toFixed(1)}초`);
@@ -219,6 +223,23 @@ async function main() {
       console.log(`   다시 만들기: npm run render -- "${name}"`);
       return;
     }
+    case "upload": {
+      // npm run upload -- "프로젝트 이름" "추가 요청(선택)"
+      const [name, request = ""] = rest;
+      if (!name) throw new Error('예: npm run upload -- "육아템 추천"');
+      const dir = findProject(name);
+      const u = await makeUploadPackage(dir, request.trim(), autoYes);
+      if (!u) return;
+      console.log("\n✅ 업로드 패키지를 만들었습니다.\n");
+      u.titles.forEach((t, i) => console.log(`   제목 ${i + 1}: ${t.text}`));
+      console.log(`   해시태그: ${u.hashtags.join(" ")}`);
+      if (u.voiceUsed && u.tier === "free") {
+        console.log("   ⛔ AI 목소리가 무료 요금제로 만들어져 이대로 올리면 안 됩니다. 자세한 내용은 06_upload.md 참고");
+      }
+      console.log(`\n   전체 보기(복사해서 쓰기): ${path.join(dir, "06_upload.md")}`);
+      if (u.coverImage) console.log(`   커버 이미지: ${u.coverImage}`);
+      return;
+    }
     case "render": {
       const name = rest.join(" ").trim();
       if (!name) throw new Error('예: npm run render -- "육아템 추천"');
@@ -233,7 +254,7 @@ async function main() {
     }
     default:
       console.log(
-        "사용할 수 있는 명령: new, test-render, script, pick, storyboard, broll, voices, voice, narrate, listen, title, look, voice-off, voice-on, bgm, render",
+        "사용할 수 있는 명령: new, test-render, script, pick, storyboard, broll, voices, voice, narrate, listen, title, look, voice-off, voice-on, bgm, render, upload",
       );
       process.exitCode = 1;
   }

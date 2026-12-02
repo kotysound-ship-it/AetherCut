@@ -17,13 +17,14 @@ npm run broll -- "소재 이름" 3 7          # ④ 3번·7번 컷 영상만 다
 npm run voices                            # ④ AI 목소리 목록 (npm run voices -- 3 → 3번 미리 듣기)
 npm run voice -- "소재 이름" 3 1.1        # ④ 3번 목소리로 정하기 (끝 숫자는 말 빠르기, 생략 가능)
 npm run narrate -- "소재 이름"            # ④ 문장별 나레이션 만들기 + 스토리보드 시간 맞추기 (ElevenLabs 글자 수 차감)
-npm run narrate -- "소재 이름" 3          # ④ 3번 문장만 다시 만들기
+npm run narrate -- "소재 이름" 3          # ④ 3번 문장만 다시 만들기 ("전체" = 모든 문장)
 npm run listen -- "소재 이름" [번호]      # ④ 나레이션 듣기
 npm run title -- "소재 이름" "큰 제목👶" "보조 문구" "Vlog"   # ⑤ 첫 화면 제목 (장식 글자는 선택, 빈 제목 "" 이면 끄기)
 npm run look -- "소재 이름" vlog          # ⑤ 영상 스타일: vlog(둥근 자막, 기본) / minimal(감성 브이로그) / punchy(정보형·큰 숫자)
 npm run voice-off -- "소재 이름"          # ⑤ 목소리 없이 자막 + 배경음악 (다시 켜기: voice-on)
 npm run bgm -- "소재 이름" "음악 파일" "출처·라이선스"   # ⑤ 배경음악 넣기 (상업 사용 가능한 음악만)
 npm run render -- "소재 이름"             # ⑤ 완성 영상 만들기 → output/final.mp4 (무료, 내 Mac에서 처리)
+npm run upload -- "소재 이름"             # ⑥ 업로드 패키지: 제목 3안·설명·해시태그·커버 → 06_upload.md (AI 비용 약 30~60원, 승인 후)
 ```
 
 스크립트 기능을 쓰려면 `AetherCut/.env` 파일에 `ANTHROPIC_API_KEY=본인 키`를 적어야 합니다(`.env.example` 참고).

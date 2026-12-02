@@ -11,7 +11,7 @@
   {"id": "1-5", "phase": 1, "phase_name": "엔진 (터미널)", "title": "④-2 AI 목소리 선택 + 자막 싱크 (§14)", "status": "완료", "note": "ElevenLabs · 11문장 35.0초 · 스토리보드 시간 자동 재조정", "date": "2026-12-02"},
   {"id": "1-6", "phase": 1, "phase_name": "엔진 (터미널)", "title": "④-3 BGM 선정", "status": "예정", "note": "지금은 내 음악 파일 넣기(npm run bgm)만 가능 · 자동으로 음악 찾기는 예정", "date": ""},
   {"id": "1-7", "phase": 1, "phase_name": "엔진 (터미널)", "title": "⑤ 편집·렌더 (조립·자막 애니메이션·믹싱)", "status": "완료", "note": "스타일 3종(vlog·minimal·punchy) · 첫 화면 제목 · 목소리 없이 자막+배경음악 옵션 · 렌더 약 30~40초", "date": "2026-12-02"},
-  {"id": "1-8", "phase": 1, "phase_name": "엔진 (터미널)", "title": "⑥ 업로드 패키지 (제목·설명·해시태그)", "status": "진행 중", "note": "출처 표기 자동 포함", "date": ""},
+  {"id": "1-8", "phase": 1, "phase_name": "엔진 (터미널)", "title": "⑥ 업로드 패키지 (제목·설명·해시태그)", "status": "사용자 대기", "note": "npm run upload 실행 → 06_upload.md 확인 (제목 3안·설명·캡션·해시태그·커버, 출처·AI 목소리 안내 자동 포함)", "date": "2026-12-02"},
   {"id": "2-1", "phase": 2, "phase_name": "레퍼런스 역분석 (REA)", "title": "영상 입력 (파일 / 링크)", "status": "예정", "note": "분석 후 원본 자동 삭제", "date": ""},
   {"id": "2-2", "phase": 2, "phase_name": "레퍼런스 역분석 (REA)", "title": "컷 경계 감지", "status": "예정", "note": "", "date": ""},
   {"id": "2-3", "phase": 2, "phase_name": "레퍼런스 역분석 (REA)", "title": "음성 인식 (whisper.cpp, 단어 단위 시간)", "status": "예정", "note": "", "date": ""},
