@@ -182,9 +182,24 @@ async function previewFile(dir: string, c: MusicCandidate): Promise<string> {
   const file = path.join(cacheDir(dir), `freesound-${c.id}.mp3`);
   if (fs.existsSync(file)) return file;
   const res = await fetch(c.preview);
-  if (!res.ok) throw new Error(`음악을 받지 못했습니다 (${res.status}). 다른 번호를 골라 주세요.`);
+  if (!res.ok || !res.body) throw new Error(`음악을 받지 못했습니다 (${res.status}). 다른 번호를 골라 주세요.`);
+  // Freesound 서버가 느릴 때가 있어(1분 가까이) 진행률을 보여 준다.
+  const total = Number(res.headers.get("content-length") ?? 0);
+  const parts: Buffer[] = [];
+  let got = 0;
+  let shown = -1;
+  for await (const chunk of res.body as AsyncIterable<Uint8Array>) {
+    parts.push(Buffer.from(chunk));
+    got += chunk.length;
+    const pct = total ? Math.floor((got / total) * 10) * 10 : -1;
+    if (pct !== shown && pct >= 0) {
+      process.stdout.write(`\r   음악 받는 중… ${pct}% (${(got / 1e6).toFixed(1)}MB)   `);
+      shown = pct;
+    }
+  }
+  if (total) process.stdout.write("\n");
   fs.mkdirSync(cacheDir(dir), { recursive: true });
-  fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  fs.writeFileSync(file, Buffer.concat(parts));
   return file;
 }
 
