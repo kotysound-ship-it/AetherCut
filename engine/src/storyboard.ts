@@ -79,7 +79,7 @@ export type Cut = CutPlanT & {
 export type Storyboard = {
   createdAt: string;
   scriptVersion: number;
-  estimated: true; // 예상 시간. ④에서 실제 음성 길이로 교체.
+  estimated: boolean; // true = 예상 시간, false = ④ 실제 음성 길이로 맞춤
   totalSeconds: number;
   cuts: Cut[];
 };
@@ -193,7 +193,9 @@ export function renderStoryboard(name: string, b: Storyboard): string {
     `# ③ 스토리보드 — ${name}`,
     "",
     `- 스크립트 ${b.scriptVersion}번 기준 · 컷 ${b.cuts.length}개 · 약 ${b.totalSeconds.toFixed(1)}초 · 평균 컷 ${avg.toFixed(1)}초`,
-    "- ⏱ 시간은 **예상값**입니다. ④ AI 목소리를 만든 뒤 실제 말 길이에 맞춰 자동으로 다시 맞춰집니다.",
+    b.estimated
+      ? "- ⏱ 시간은 **예상값**입니다. ④ AI 목소리를 만든 뒤 실제 말 길이에 맞춰 자동으로 다시 맞춰집니다."
+      : "- ⏱ 시간은 AI 목소리의 **실제 말 길이**에 맞춘 값입니다.",
     "",
     "| 컷 | 시간 | 구간 | 화면 | 자막 | 전환 | B-roll 검색어 | 효과음 |",
     "|---|---|---|---|---|---|---|---|",

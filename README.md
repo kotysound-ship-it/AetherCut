@@ -14,6 +14,11 @@ npm run pick -- "소재 이름" 2             # ② 마음에 드는 버전 고�
 npm run storyboard -- "소재 이름"         # ③ 컷 단위 스토리보드 만들기 (Claude API, 유료 — 실행 전 예상 비용 확인)
 npm run broll -- "소재 이름"              # ④ 컷별 무료 스톡 영상(Pixabay) 모으기 (무료)
 npm run broll -- "소재 이름" 3 7          # ④ 3번·7번 컷 영상만 다른 것으로 바꾸기
+npm run voices                            # ④ AI 목소리 목록 (npm run voices -- 3 → 3번 미리 듣기)
+npm run voice -- "소재 이름" 3 1.1        # ④ 3번 목소리로 정하기 (끝 숫자는 말 빠르기, 생략 가능)
+npm run narrate -- "소재 이름"            # ④ 문장별 나레이션 만들기 + 스토리보드 시간 맞추기 (ElevenLabs 글자 수 차감)
+npm run narrate -- "소재 이름" 3          # ④ 3번 문장만 다시 만들기
+npm run listen -- "소재 이름" [번호]      # ④ 나레이션 듣기
 ```
 
 스크립트 기능을 쓰려면 `AetherCut/.env` 파일에 `ANTHROPIC_API_KEY=본인 키`를 적어야 합니다(`.env.example` 참고).

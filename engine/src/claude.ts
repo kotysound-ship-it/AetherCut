@@ -50,7 +50,12 @@ export async function confirmCost(opts: {
   console.log(`   보통 ${money(low)} ~ ${money(high)}`);
   console.log(`   최대 ${money(max)} (이 이상은 나오지 않음)`);
   console.log(`   이번 달 지금까지 사용: ${money(monthSpend())}\n`);
-  if (opts.autoYes) return true;
+  return askYes(opts.autoYes);
+}
+
+/** "진행할까요?" 질문. y 를 입력해야만 true. --yes 로 실행하면 묻지 않는다. */
+export async function askYes(autoYes: boolean): Promise<boolean> {
+  if (autoYes) return true;
   if (!process.stdin.isTTY) {
     console.log("승인을 받을 수 없는 환경이라 중단합니다.");
     return false;

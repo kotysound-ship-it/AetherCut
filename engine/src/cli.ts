@@ -4,6 +4,7 @@ import { createProject, findProject } from "./project.js";
 import { renderTestVideo } from "./render.js";
 import { generateScript, measure, pickVersion } from "./script.js";
 import { generateStoryboard } from "./storyboard.js";
+import { listVoices, listen, narrate, previewVoice, setProjectVoice } from "./voice.js";
 
 const argv = process.argv.slice(2);
 const autoYes = argv.includes("--yes");
@@ -97,8 +98,65 @@ async function main() {
       console.log(`   출처 기록: ${path.join(dir, "credits.md")}`);
       return;
     }
+    case "voices": {
+      // npm run voices                → 목록 보기
+      // npm run voices -- 3           → 3번 목소리 미리 듣기
+      const [num] = rest;
+      if (num) {
+        const v = await previewVoice(Number(num));
+        console.log(`🔊 ${v.no}번 ${v.name} 미리 듣기를 재생했습니다. (영어 샘플일 수 있음)`);
+        return;
+      }
+      const list = await listVoices();
+      console.log("🎙  쓸 수 있는 목소리\n");
+      for (const v of list) {
+        const tags = [v.gender, v.age, v.style].filter(Boolean).join(" · ");
+        const paid = v.source === "내 목록" ? "" : "  (유료 요금제)";
+        console.log(`  ${String(v.no).padStart(2)}. ${v.name}${tags ? ` — ${tags}` : ""}${paid}`);
+      }
+      console.log('\n   미리 듣기: npm run voices -- 번호');
+      console.log('   고르기:   npm run voice -- "프로젝트 이름" 번호');
+      return;
+    }
+    case "voice": {
+      // npm run voice -- "프로젝트 이름" 3 [빠르기]
+      const [name, num, speed] = rest;
+      if (!name || !num) throw new Error('예: npm run voice -- "육아템 추천" 3   (빠르기 바꾸기: 끝에 1.1)');
+      const v = await setProjectVoice(findProject(name), Number(num), speed ? Number(speed) : undefined);
+      console.log(`✅ 목소리를 "${v.name}"(빠르기 ${v.settings.speed})으로 정했습니다.`);
+      console.log(`   다음: npm run narrate -- "${name}"`);
+      return;
+    }
+    case "narrate": {
+      // npm run narrate -- "프로젝트 이름"        → 바뀐 문장만 만들기
+      // npm run narrate -- "프로젝트 이름" 3 5    → 3번·5번 문장 다시 만들기
+      const [name, ...nums] = rest;
+      if (!name) throw new Error('예: npm run narrate -- "육아템 추천"');
+      const dir = findProject(name);
+      const r = await narrate(dir, nums.map(Number).filter(Boolean), autoYes);
+      if (!r) return;
+      const { narration, board } = r;
+      console.log(`\n✅ 나레이션 ${narration.lines.length}문장 · 총 ${narration.totalSeconds.toFixed(1)}초`);
+      if (board) {
+        const long = board.cuts.filter((c) => c.end - c.start > 3.0001).map((c) => c.index);
+        console.log(`   스토리보드 시간을 실제 말 길이로 다시 맞췄습니다. (컷 ${board.cuts.length}개)`);
+        if (long.length) console.log(`   ⚠️ 3초가 넘는 컷: ${long.join(", ")}`);
+      }
+      console.log(`   전체 듣기: npm run listen -- "${name}"`);
+      console.log(`   한 문장 듣기: npm run listen -- "${name}" 번호`);
+      console.log(`   발음 고치기: ${path.join(dir, "audio", "pronunciation.json")}  예) {"AI": "에이아이"}`);
+      return;
+    }
+    case "listen": {
+      const [name, num] = rest;
+      if (!name) throw new Error('예: npm run listen -- "육아템 추천"');
+      await listen(findProject(name), num ? Number(num) : undefined);
+      return;
+    }
     default:
-      console.log("사용할 수 있는 명령: new, test-render, script, pick, storyboard, broll");
+      console.log(
+        "사용할 수 있는 명령: new, test-render, script, pick, storyboard, broll, voices, voice, narrate, listen",
+      );
       process.exitCode = 1;
   }
 }

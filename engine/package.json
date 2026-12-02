@@ -10,7 +10,11 @@
     "script": "tsx src/cli.ts script",
     "pick": "tsx src/cli.ts pick",
     "storyboard": "tsx src/cli.ts storyboard",
-    "broll": "tsx src/cli.ts broll"
+    "broll": "tsx src/cli.ts broll",
+    "voices": "tsx src/cli.ts voices",
+    "voice": "tsx src/cli.ts voice",
+    "narrate": "tsx src/cli.ts narrate",
+    "listen": "tsx src/cli.ts listen"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",
