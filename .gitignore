@@ -15,3 +15,6 @@ workspace/projects/*
 !workspace/projects/.gitkeep
 
 .DS_Store
+
+# API 사용량 기록(개인 사용 내역)
+workspace/usage.jsonl

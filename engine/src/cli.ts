@@ -1,30 +1,65 @@
 import path from "node:path";
 import { createProject, findProject } from "./project.js";
 import { renderTestVideo } from "./render.js";
+import { generateScript, measure, pickVersion } from "./script.js";
 
-const [command, ...rest] = process.argv.slice(2);
-const arg = rest.join(" ").trim();
+const argv = process.argv.slice(2);
+const autoYes = argv.includes("--yes");
+const [command, ...rest] = argv.filter((a) => a !== "--yes");
 
 async function main() {
   switch (command) {
     case "new": {
-      if (!arg) throw new Error('소재 이름을 함께 적어 주세요. 예: npm run new -- "육아템 추천"');
-      const { dir, created } = createProject(arg);
-      console.log(created ? "✅ 새 프로젝트를 만들었습니다." : "ℹ️ 같은 이름의 오늘 프로젝트가 이미 있어 그대로 둡니다.");
+      const name = rest.join(" ").trim();
+      if (!name) throw new Error('소재 이름을 함께 적어 주세요. 예: npm run new -- "육아템 추천"');
+      const { dir, created } = createProject(name);
+      console.log(
+        created
+          ? "✅ 새 프로젝트를 만들었습니다."
+          : "ℹ️ 같은 이름의 오늘 프로젝트가 이미 있어 그대로 둡니다.",
+      );
       console.log(`   위치: ${dir}`);
       return;
     }
     case "test-render": {
-      if (!arg) throw new Error('프로젝트 이름을 함께 적어 주세요. 예: npm run test-render -- "육아템 추천"');
-      const dir = findProject(arg);
-      const out = await renderTestVideo(dir);
+      const name = rest.join(" ").trim();
+      if (!name) {
+        throw new Error('프로젝트 이름을 함께 적어 주세요. 예: npm run test-render -- "육아템 추천"');
+      }
+      const out = await renderTestVideo(findProject(name));
       console.log("✅ 테스트 영상을 만들었습니다.");
       console.log(`   위치: ${out}`);
       console.log(`   폴더: ${path.dirname(out)}`);
       return;
     }
+    case "script": {
+      // npm run script -- "프로젝트 이름" "추가 요청(선택)"
+      const [name, request = ""] = rest;
+      if (!name) {
+        throw new Error('프로젝트 이름을 함께 적어 주세요. 예: npm run script -- "육아템 추천"');
+      }
+      const dir = findProject(name);
+      const result = await generateScript(dir, request.trim(), autoYes);
+      if (!result) return;
+      console.log("\n✅ 스크립트 3개 버전을 만들었습니다.\n");
+      result.versions.forEach((v, i) => {
+        const { seconds } = measure(v.lines);
+        console.log(`[${i + 1}번] ${v.label} · 약 ${seconds}초`);
+        console.log(`   첫 문장: "${v.lines[0]?.text ?? ""}"`);
+      });
+      console.log(`\n   전체 보기: ${path.join(dir, "02_script.md")}`);
+      console.log(`   고르기:   npm run pick -- "${name}" 번호`);
+      return;
+    }
+    case "pick": {
+      const [name, num] = rest;
+      if (!name || !num) throw new Error('예: npm run pick -- "육아템 추천" 2');
+      const v = pickVersion(findProject(name), Number(num));
+      console.log(`✅ ${num}번 "${v.label}" 버전으로 정했습니다. 다음은 ③ 스토리보드 단계입니다.`);
+      return;
+    }
     default:
-      console.log("사용할 수 있는 명령: new, test-render");
+      console.log("사용할 수 있는 명령: new, test-render, script, pick");
       process.exitCode = 1;
   }
 }
