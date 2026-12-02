@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { WORKSPACE_DIR } from "./paths.js";
 import { cleanName } from "./project.js";
 import { readCaptions, type Captions } from "./ocr.js";
+import { interpretReference, renderAi, type ReaAiT } from "./rea-ai.js";
 import { transcribe, type SttWord } from "./stt.js";
 
 // 레퍼런스 역분석(REA, CLAUDE.md §12)
@@ -320,9 +321,14 @@ export type Analysis = {
   stats: ReturnType<typeof cutStats>;
   speech: Speech | null; // null = 소리가 없는 영상
   captions: Captions;
+  ai?: ReaAiT; // 2-5 AI 해석(승인했을 때만)
 };
 
-export async function analyzeReference(input: string, name?: string, keepSource = false) {
+export async function analyzeReference(
+  input: string,
+  name?: string,
+  opts: { keepSource?: boolean; ai?: boolean; autoYes?: boolean; onBasic?: (a: Analysis, dir: string) => void } = {},
+) {
   const from = path.resolve(input.replace(/^~(?=\/)/, process.env.HOME ?? "~"));
   if (!fs.existsSync(from)) throw new Error(`영상 파일을 찾지 못했습니다: ${from}`);
   const ext = path.extname(from).slice(1).toLowerCase();
@@ -334,7 +340,12 @@ export async function analyzeReference(input: string, name?: string, keepSource 
   fs.mkdirSync(work, { recursive: true });
   const copy = path.join(work, `source.${ext}`);
   fs.copyFileSync(from, copy);
+  const save = (a: Analysis) => {
+    fs.writeFileSync(path.join(dir, "analysis.json"), JSON.stringify(a, null, 2) + "\n");
+    fs.writeFileSync(path.join(dir, "outline.md"), renderOutline(a));
+  };
   try {
+    // 1) 무료 분석(Mac 안에서만): 컷 · 말 · 화면 자막
     const { info, cuts, stats } = await analyzeCuts(copy);
     const speech = await analyzeSpeech(copy, info, work);
     const captions = await readCaptions(copy, info.duration, speech?.stats ? speech.words : null);
@@ -348,12 +359,20 @@ export async function analyzeReference(input: string, name?: string, keepSource 
       speech,
       captions,
     };
-    fs.writeFileSync(path.join(dir, "analysis.json"), JSON.stringify(analysis, null, 2) + "\n");
-    fs.writeFileSync(path.join(dir, "outline.md"), renderOutline(analysis));
+    save(analysis);
+    opts.onBasic?.(analysis, dir);
+    // 2) 유료 AI 해석(비용을 보여 주고 승인받았을 때만)
+    if (opts.ai !== false) {
+      const ai = await interpretReference(analysis, copy, work, opts.autoYes ?? false);
+      if (ai) {
+        analysis.ai = ai;
+        save(analysis);
+      }
+    }
     return { dir, analysis };
   } finally {
-    // §12: 분석이 끝나면 원본 사본은 지운다(사용자의 원래 파일은 그대로).
-    if (!keepSource) fs.rmSync(work, { recursive: true, force: true });
+    // §12: 분석이 끝나면 원본 사본·장면 그림은 지운다(사용자의 원래 파일은 그대로).
+    if (!opts.keepSource) fs.rmSync(work, { recursive: true, force: true });
   }
 }
 
@@ -374,17 +393,19 @@ export function renderOutline(a: Analysis): string {
     `- 컷 ${s.count}개 · 평균 ${s.average}초 · 가운데값 ${s.median}초 · 가장 짧은 컷 ${s.shortest}초 · 가장 긴 컷 ${s.longest}초`,
     `- 1분당 컷 ${s.perMinute}번 · 3초 넘는 컷 ${s.over3s}개`,
     "",
-    "| # | 시작 | 길이 | | 말 |",
-    "|---|---|---|---|---|",
-    ...a.cuts.map(
-      (c) =>
-        `| ${c.index} | ${c.start.toFixed(1)}초 | ${c.duration.toFixed(1)}초 | ${bar(c.duration, scale)} | ${a.speech ? wordsInCut(c, a.speech.words).replace(/\|/g, "/") : ""} |`,
-    ),
+    "| # | 시작 | 길이 | | 장면 | 말 |",
+    "|---|---|---|---|---|---|",
+    ...a.cuts.map((c) => {
+      const shot = a.ai?.shots.find((x) => x.cut === c.index);
+      const scene = shot ? `${shot.kind} · ${shot.note}` : "";
+      return `| ${c.index} | ${c.start.toFixed(1)}초 | ${c.duration.toFixed(1)}초 | ${bar(c.duration, scale)} | ${scene.replace(/\|/g, "/")} | ${a.speech ? wordsInCut(c, a.speech.words).replace(/\|/g, "/") : ""} |`;
+    }),
     "",
     "> 하드컷(장면이 한 번에 바뀌는 것) 기준입니다. 천천히 겹치는 전환(디졸브)은 하나의 컷으로 잡힐 수 있습니다.",
     "",
     ...speechSection(a),
     ...captionSection(a),
+    ...(a.ai ? renderAi(a.ai, a) : ["## AI 해석", "", "- 아직 하지 않았습니다(유료). 같은 명령을 다시 실행하고 y 를 입력하면 합니다.", ""]),
   ].join("\n");
 }
 

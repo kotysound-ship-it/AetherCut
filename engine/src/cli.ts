@@ -15,7 +15,8 @@ import { listVoices, listen, narrate, previewVoice, setProjectVoice } from "./vo
 
 const argv = process.argv.slice(2);
 const autoYes = argv.includes("--yes");
-const [command, ...rest] = argv.filter((a) => a !== "--yes");
+const noAi = argv.includes("--no-ai");
+const [command, ...rest] = argv.filter((a) => a !== "--yes" && a !== "--no-ai");
 
 async function main() {
   switch (command) {
@@ -294,25 +295,32 @@ async function main() {
         console.log(`   프로젝트 "${path.basename(proj!)}"의 완성 영상을 분석합니다.`);
       }
       console.log("🎬 레퍼런스 영상을 분석하는 중… (컷 나누기 + 받아쓰기 + 화면 자막 읽기, 1분짜리 영상 기준 30초~1분 반)");
-      const { dir, analysis } = await analyzeReference(input, refName);
-      const s = analysis.stats;
-      console.log(`\n✅ 분석했습니다: ${analysis.source.duration.toFixed(1)}초 · 컷 ${s.count}개 · 평균 ${s.average}초 · 1분당 ${s.perMinute}번`);
-      console.log(`   가장 짧은 컷 ${s.shortest}초 · 가장 긴 컷 ${s.longest}초 · 3초 넘는 컷 ${s.over3s}개`);
-      const sp = analysis.speech;
-      if (!sp) console.log("   말: 소리가 없는 영상입니다.");
-      else if (!sp.stats) console.log("   말: 말소리를 찾지 못했습니다(음악·효과음만 있는 영상일 수 있습니다).");
-      else {
-        const t = sp.stats;
-        console.log(`   말: ${t.firstWordAt}초에 시작 · 1초에 ${t.syllablesPerSecond}글자 · 영상의 ${Math.round(t.coverage * 100)}% 동안 말함 · ${t.pausesMeasured ? `쉰 곳 ${t.pauses}번` : "쉰 곳은 배경음이 커서 못 잼"}`);
-      }
-      const cap = analysis.captions;
-      if ("unsupported" in cap) console.log(`   화면 자막: ${cap.unsupported}`);
-      else if (!cap.stats) console.log("   화면 자막: 화면에 박힌 글자를 찾지 못했습니다.");
-      else {
-        const t = cap.stats;
-        console.log(`   화면 자막: ${t.count}개 · 주로 화면 ${t.mainPosition} · 평균 ${t.averageLines}줄 · 한 줄 평균 ${t.averageCharsPerLine}자 · 평균 ${t.averageSeconds}초씩`);
-      }
-      console.log("   분석용으로 복사한 영상은 지웠습니다(원래 파일은 그대로).");
+      const { dir, analysis } = await analyzeReference(input, refName, {
+        autoYes,
+        ai: !noAi,
+        onBasic: (analysis) => {
+          const s = analysis.stats;
+          console.log(`\n✅ 분석했습니다: ${analysis.source.duration.toFixed(1)}초 · 컷 ${s.count}개 · 평균 ${s.average}초 · 1분당 ${s.perMinute}번`);
+          console.log(`   가장 짧은 컷 ${s.shortest}초 · 가장 긴 컷 ${s.longest}초 · 3초 넘는 컷 ${s.over3s}개`);
+          const sp = analysis.speech;
+          if (!sp) console.log("   말: 소리가 없는 영상입니다.");
+          else if (!sp.stats) console.log("   말: 말소리를 찾지 못했습니다(음악·효과음만 있는 영상일 수 있습니다).");
+          else {
+            const t = sp.stats;
+            console.log(`   말: ${t.firstWordAt}초에 시작 · 1초에 ${t.syllablesPerSecond}글자 · 영상의 ${Math.round(t.coverage * 100)}% 동안 말함 · ${t.pausesMeasured ? `쉰 곳 ${t.pauses}번` : "쉰 곳은 배경음이 커서 못 잼"}`);
+          }
+          const cap = analysis.captions;
+          if ("unsupported" in cap) console.log(`   화면 자막: ${cap.unsupported}`);
+          else if (!cap.stats) console.log("   화면 자막: 화면에 박힌 글자를 찾지 못했습니다.");
+          else {
+            const t = cap.stats;
+            console.log(`   화면 자막: ${t.count}개 · 주로 화면 ${t.mainPosition} · 평균 ${t.averageLines}줄 · 한 줄 평균 ${t.averageCharsPerLine}자 · 평균 ${t.averageSeconds}초씩`);
+          }
+          console.log("\n   이어서 대표 장면을 Claude에게 보여 주고 훅·구성·장면 종류·스타일을 해석합니다(유료, 건너뛰려면 n).");
+        },
+      });
+      console.log(analysis.ai ? `\n✅ AI 해석까지 끝났습니다: 훅은 "${analysis.ai.hook.method}", 편집 규칙 ${analysis.ai.recipe.length}개` : "\n   AI 해석은 건너뛰었습니다(무료 분석 결과는 저장됨).");
+      console.log("   분석용으로 복사한 영상과 장면 그림은 지웠습니다(원래 파일은 그대로).");
       const outline = path.join(dir, "outline.md");
       console.log(`\n   편집 아웃라인(컷 표)을 엽니다: ${outline}`);
       spawn("open", [outline], { stdio: "ignore", detached: true }).unref();

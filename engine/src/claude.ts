@@ -84,9 +84,17 @@ export async function askStructured<T>(opts: {
   stage: string;
   autoYes: boolean;
   waitingMessage: string;
+  /** 함께 보낼 그림(JPEG). 각 그림 앞에 label 글이 붙는다. */
+  images?: { label: string; file: string }[];
 }): Promise<T | null> {
   const client = getClient();
-  const messages: Anthropic.MessageParam[] = [{ role: "user", content: opts.userText }];
+  const content: Anthropic.ContentBlockParam[] = [];
+  for (const im of opts.images ?? []) {
+    content.push({ type: "text", text: im.label });
+    content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: fs.readFileSync(im.file).toString("base64") } });
+  }
+  content.push({ type: "text", text: opts.userText });
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: opts.images?.length ? content : opts.userText }];
   const MAX_OUTPUT = 16000;
 
   const count = await client.messages.countTokens({ model: MODEL, system: opts.system, messages });

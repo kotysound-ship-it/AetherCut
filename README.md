@@ -9,6 +9,7 @@ ai enhanced video editor, mainly adjusted for Youtube &amp; Instagram's short fo
 npm install                              # 처음 한 번만: 필요한 부품 설치
 npm run rea -- "~/Downloads/레퍼런스.mp4" "이름"   # 레퍼런스 역분석: 컷 수·길이 + 받아쓰기·말 빠르기·쉰 곳 + 화면 자막(위치·크기·줄 수) → workspace/references/이름/outline.md (무료, Mac 안에서만 처리, 분석 후 복사본 자동 삭제, macOS 26 이상)
 npm run rea -- "프로젝트 이름"                 # 우리가 만든 완성 영상(final.mp4)을 같은 방식으로 분석
+#   무료 분석 뒤 대표 장면 AI 해석(유료, 약 100~150원)을 물어봅니다. y = 진행, n = 건너뛰기. 처음부터 빼려면 끝에 --no-ai
 npm run research -- "자취 요리"           # ① 최근 30일 인기 숏츠로 후보 소재 5~10개 (YouTube 무료 + AI 비용 약 100원, 승인 후)
 npm run research -- "자취 요리" 60 "직접 촬영 쉬운 것 위주"   # ① 기간·추가 요청 지정
 npm run choose -- "자취 요리" 2           # ① 2번 후보로 새 프로젝트 만들기 (조사 내용이 스크립트에 반영됨)
