@@ -1,4 +1,5 @@
 import path from "node:path";
+import { collectBroll } from "./broll.js";
 import { createProject, findProject } from "./project.js";
 import { renderTestVideo } from "./render.js";
 import { generateScript, measure, pickVersion } from "./script.js";
@@ -73,8 +74,24 @@ async function main() {
       console.log(`   전체 보기: ${path.join(dir, "03_storyboard.md")}`);
       return;
     }
+    case "broll": {
+      // npm run broll -- "프로젝트 이름"          → 빠진 컷만 받기
+      // npm run broll -- "프로젝트 이름" 3 7      → 3번·7번 컷을 다른 영상으로 다시 받기
+      const [name, ...nums] = rest;
+      if (!name) throw new Error('예: npm run broll -- "육아템 추천"');
+      const dir = findProject(name);
+      console.log("🎞  무료 스톡 영상(Pexels)을 모으는 중… (무료, 비용 없음)");
+      const { picks, missing, total } = await collectBroll(dir, nums.map(Number).filter(Boolean));
+      console.log(`\n✅ B-roll 영상 ${picks.length}/${total}개를 모았습니다.`);
+      if (missing.length) {
+        console.log(`   ⚠️ 못 찾은 컷: ${missing.join(", ")} — 스토리보드 검색어를 바꾸거나 나중에 직접 넣을 수 있습니다.`);
+      }
+      console.log(`   폴더: ${path.join(dir, "assets", "broll")}`);
+      console.log(`   출처 기록: ${path.join(dir, "credits.md")}`);
+      return;
+    }
     default:
-      console.log("사용할 수 있는 명령: new, test-render, script, pick, storyboard");
+      console.log("사용할 수 있는 명령: new, test-render, script, pick, storyboard, broll");
       process.exitCode = 1;
   }
 }
