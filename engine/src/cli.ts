@@ -4,6 +4,7 @@ import { PRESETS } from "../remotion/Short.js";
 import { collectBroll } from "./broll.js";
 import { createProject, findProject } from "./project.js";
 import { renderFinal, renderTestVideo } from "./render.js";
+import { chooseCandidate, runResearch } from "./research.js";
 import { generateScript, measure, pickVersion } from "./script.js";
 import { generateStoryboard } from "./storyboard.js";
 import { makeUploadPackage } from "./upload.js";
@@ -221,6 +222,32 @@ async function main() {
       console.log(`✅ 배경음악을 넣었습니다: ${path.basename(from)}`);
       console.log(`   출처 기록: ${path.join(dir, "credits.md")}`);
       console.log(`   다시 만들기: npm run render -- "${name}"`);
+      return;
+    }
+    case "research": {
+      // npm run research -- "검색어" [최근 며칠, 기본 30] ["추가 요청"]
+      const [keyword, a, b] = rest;
+      if (!keyword) throw new Error('검색어를 함께 적어 주세요. 예: npm run research -- "자취 요리"');
+      const days = a && /^\d+$/.test(a) ? Number(a) : 30;
+      const request = (a && !/^\d+$/.test(a) ? a : b ?? "").trim();
+      const r = await runResearch(keyword.trim(), days, request, autoYes);
+      if (!r) return;
+      console.log(`\n✅ 후보 소재 ${r.saved.candidates.length}개를 정리했습니다.\n`);
+      r.saved.candidates.forEach((c, i) => {
+        console.log(`[${i + 1}번] ${c.topic} — ${c.score}점${c.saturated ? " (포화·차별화 필요)" : ""}`);
+        console.log(`   ${c.angle}`);
+      });
+      console.log(`\n   근거·레퍼런스 링크 전체 보기: open "${path.join(r.dir, "research.md")}"`);
+      console.log(`   고르기: npm run choose -- "${keyword.trim()}" 번호`);
+      return;
+    }
+    case "choose": {
+      const [keyword, num] = rest;
+      if (!keyword || !num) throw new Error('예: npm run choose -- "자취 요리" 2');
+      const { dir, created, candidate } = chooseCandidate(keyword.trim(), Number(num));
+      console.log(`✅ ${num}번 "${candidate.topic}" 소재로 ${created ? "새 프로젝트를 만들었습니다" : "기존 오늘 프로젝트에 조사 내용을 넣었습니다"}.`);
+      console.log(`   위치: ${dir}`);
+      console.log(`   다음 단계(② 스크립트): npm run script -- "${candidate.topic}"`);
       return;
     }
     case "upload": {

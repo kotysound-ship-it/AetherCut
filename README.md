@@ -7,7 +7,10 @@ ai enhanced video editor, mainly adjusted for Youtube &amp; Instagram's short fo
 
 ```bash
 npm install                              # 처음 한 번만: 필요한 부품 설치
-npm run new -- "소재 이름"                # 새 프로젝트 폴더 만들기
+npm run research -- "자취 요리"           # ① 최근 30일 인기 숏츠로 후보 소재 5~10개 (YouTube 무료 + AI 비용 약 100원, 승인 후)
+npm run research -- "자취 요리" 60 "직접 촬영 쉬운 것 위주"   # ① 기간·추가 요청 지정
+npm run choose -- "자취 요리" 2           # ① 2번 후보로 새 프로젝트 만들기 (조사 내용이 스크립트에 반영됨)
+npm run new -- "소재 이름"                # (조사 없이) 새 프로젝트 폴더 만들기
 npm run test-render -- "소재 이름"        # 1080×1920 테스트 영상 만들기
 npm run script -- "소재 이름"             # ② 스크립트 3개 버전 만들기 (Claude API, 유료 — 실행 전 예상 비용 확인)
 npm run pick -- "소재 이름" 2             # ② 마음에 드는 버전 고르기
@@ -28,6 +31,17 @@ npm run upload -- "소재 이름"             # ⑥ 업로드 패키지: 제목 
 ```
 
 스크립트 기능을 쓰려면 `AetherCut/.env` 파일에 `ANTHROPIC_API_KEY=본인 키`를 적어야 합니다(`.env.example` 참고).
+
+### YouTube 키 만들기 (소재 발굴용, 무료)
+
+1. https://console.cloud.google.com 에 Google 계정으로 들어갑니다.
+2. 위쪽 프로젝트 선택 → **새 프로젝트** → 이름 `AetherCut` → 만들기.
+3. 왼쪽 메뉴 **API 및 서비스 → 라이브러리** → `YouTube Data API v3` 검색 → **사용**.
+4. **API 및 서비스 → 사용자 인증 정보 → 사용자 인증 정보 만들기 → API 키**.
+5. 만든 키의 **키 제한** → API 제한에서 `YouTube Data API v3`만 고르고 저장(키가 새어도 다른 데 못 쓰게).
+6. `AetherCut/.env` 맨 아래에 `YOUTUBE_API_KEY=키` 한 줄을 적고 저장합니다. 키는 대화창에 붙여넣지 마세요.
+
+하루 무료 한도 10,000단위 중 조사 1번에 약 200단위를 씁니다(하루 약 50번).
 
 결과물은 `workspace/projects/날짜_소재-이름/output/test.mp4` 에 생깁니다.
 
