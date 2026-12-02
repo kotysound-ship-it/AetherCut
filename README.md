@@ -11,6 +11,7 @@ npm run new -- "소재 이름"                # 새 프로젝트 폴더 만들�
 npm run test-render -- "소재 이름"        # 1080×1920 테스트 영상 만들기
 npm run script -- "소재 이름"             # ② 스크립트 3개 버전 만들기 (Claude API, 유료 — 실행 전 예상 비용 확인)
 npm run pick -- "소재 이름" 2             # ② 마음에 드는 버전 고르기
+npm run storyboard -- "소재 이름"         # ③ 컷 단위 스토리보드 만들기 (Claude API, 유료 — 실행 전 예상 비용 확인)
 ```
 
 스크립트 기능을 쓰려면 `AetherCut/.env` 파일에 `ANTHROPIC_API_KEY=본인 키`를 적어야 합니다(`.env.example` 참고).

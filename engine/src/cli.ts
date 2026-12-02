@@ -2,6 +2,7 @@ import path from "node:path";
 import { createProject, findProject } from "./project.js";
 import { renderTestVideo } from "./render.js";
 import { generateScript, measure, pickVersion } from "./script.js";
+import { generateStoryboard } from "./storyboard.js";
 
 const argv = process.argv.slice(2);
 const autoYes = argv.includes("--yes");
@@ -58,8 +59,22 @@ async function main() {
       console.log(`✅ ${num}번 "${v.label}" 버전으로 정했습니다. 다음은 ③ 스토리보드 단계입니다.`);
       return;
     }
+    case "storyboard": {
+      // npm run storyboard -- "프로젝트 이름" "추가 요청(선택)"
+      const [name, request = ""] = rest;
+      if (!name) throw new Error('예: npm run storyboard -- "육아템 추천"');
+      const dir = findProject(name);
+      const board = await generateStoryboard(dir, request.trim(), autoYes);
+      if (!board) return;
+      const avg = board.totalSeconds / board.cuts.length;
+      console.log(
+        `\n✅ 스토리보드를 만들었습니다. 컷 ${board.cuts.length}개 · 약 ${board.totalSeconds.toFixed(1)}초 · 평균 컷 ${avg.toFixed(1)}초`,
+      );
+      console.log(`   전체 보기: ${path.join(dir, "03_storyboard.md")}`);
+      return;
+    }
     default:
-      console.log("사용할 수 있는 명령: new, test-render, script, pick");
+      console.log("사용할 수 있는 명령: new, test-render, script, pick, storyboard");
       process.exitCode = 1;
   }
 }

@@ -1,9 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { MODEL, confirmCost, getClient, logUsage, money } from "./claude.js";
+import { askStructured } from "./claude.js";
 
 // AI가 돌려줄 스크립트 형식(JSON). 화면·스토리보드에 바로 채울 수 있게 구조로 받는다(§11).
 const Line = z.object({
@@ -26,7 +24,7 @@ const ScriptResult = z.object({
     .describe("사실 확인이 필요한 주장 목록(건강·의학·금융·통계 등). 없으면 빈 배열"),
 });
 export type ScriptResultT = z.infer<typeof ScriptResult>;
-type SavedScript = ScriptResultT & { createdAt: string; request: string; selected: number | null };
+export type SavedScript = ScriptResultT & { createdAt: string; request: string; selected: number | null };
 
 const SYSTEM = `당신은 한국어 숏폼(YouTube Shorts·Instagram Reels) 전문 작가입니다.
 주어진 소재로 나레이션 스크립트를 서로 다른 훅 방식으로 정확히 3개 버전 작성합니다.
@@ -64,59 +62,25 @@ export async function generateScript(
     .filter(Boolean)
     .join("\n");
 
-  const client = getClient();
-  const messages: Anthropic.MessageParam[] = [{ role: "user", content: userText }];
-
-  // 입력 분량(토큰)은 무료로 미리 셀 수 있다.
-  const count = await client.messages.countTokens({ model: MODEL, system: SYSTEM, messages });
-  const MAX_OUTPUT = 16000;
-  const ok = await confirmCost({
+  const result = await askStructured({
     what: "스크립트 3개 버전 만들기",
-    inputTokens: count.input_tokens + 400, // 응답 형식 안내분 여유
+    system: SYSTEM,
+    userText,
+    schema: ScriptResult,
     outputLow: 2500,
     outputHigh: 7000,
-    maxOutput: MAX_OUTPUT,
-    autoYes,
-  });
-  if (!ok) {
-    console.log("취소했습니다. 비용은 나가지 않았습니다.");
-    return null;
-  }
-
-  console.log("✍️  스크립트를 쓰는 중… (30초~1분)");
-  const response = await client.beta.messages.parse({
-    model: MODEL,
-    max_tokens: MAX_OUTPUT,
-    system: SYSTEM,
-    messages,
-    output_config: { effort: "medium", format: betaZodOutputFormat(ScriptResult) },
-    // 안전 필터가 드물게 거절하면 서버가 자동으로 다른 모델로 다시 시도한다.
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-  });
-
-  const spent = logUsage({
     project: path.basename(projectDir),
     stage: "02_script",
-    inputTokens: response.usage.input_tokens,
-    outputTokens: response.usage.output_tokens,
+    autoYes,
+    waitingMessage: "✍️  스크립트를 쓰는 중… (30초~1분)",
   });
-  console.log(`   실제 사용: ${money(spent)}`);
-
-  if (response.stop_reason === "refusal") {
-    throw new Error(
-      "AI가 이 소재로 스크립트 작성을 거절했습니다. 소재나 추가 요청을 바꿔 다시 시도해 주세요.",
-    );
-  }
-  if (response.stop_reason === "max_tokens" || !response.parsed_output) {
-    throw new Error("AI 응답이 중간에 끊겼습니다. 한 번 더 실행해 주세요.");
-  }
+  if (!result) return null;
 
   const saved: SavedScript = {
     createdAt: new Date().toISOString(),
     request,
     selected: null,
-    ...response.parsed_output,
+    ...result,
   };
   fs.writeFileSync(path.join(projectDir, "02_script.json"), JSON.stringify(saved, null, 2) + "\n");
   fs.writeFileSync(path.join(projectDir, "02_script.md"), renderMarkdown(meta.name, saved));

@@ -8,7 +8,8 @@
     "test-render": "tsx src/cli.ts test-render",
     "typecheck": "tsc --noEmit",
     "script": "tsx src/cli.ts script",
-    "pick": "tsx src/cli.ts pick"
+    "pick": "tsx src/cli.ts pick",
+    "storyboard": "tsx src/cli.ts storyboard"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

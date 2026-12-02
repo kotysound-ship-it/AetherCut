@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline/promises";
 import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import type { z } from "zod";
 import { ENGINE_DIR, WORKSPACE_DIR } from "./paths.js";
 
 export const MODEL = "claude-opus-5-5";
@@ -59,6 +61,70 @@ export async function confirmCost(opts: {
     .toLowerCase();
   rl.close();
   return answer === "y" || answer === "yes" || answer === "ㅛ";
+}
+
+/**
+ * 모든 유료 AI 호출이 거치는 공통 통로:
+ * 무료로 입력 분량 세기 → 예상 비용 보여 주고 승인 → 호출 → 실제 사용량 기록 → 결과(JSON) 검사.
+ * 취소하면 null.
+ */
+export async function askStructured<T>(opts: {
+  what: string;
+  system: string;
+  userText: string;
+  schema: z.ZodType<T>;
+  outputLow: number;
+  outputHigh: number;
+  project: string;
+  stage: string;
+  autoYes: boolean;
+  waitingMessage: string;
+}): Promise<T | null> {
+  const client = getClient();
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: opts.userText }];
+  const MAX_OUTPUT = 16000;
+
+  const count = await client.messages.countTokens({ model: MODEL, system: opts.system, messages });
+  const ok = await confirmCost({
+    what: opts.what,
+    inputTokens: count.input_tokens + 400, // 응답 형식 안내분 여유
+    outputLow: opts.outputLow,
+    outputHigh: opts.outputHigh,
+    maxOutput: MAX_OUTPUT,
+    autoYes: opts.autoYes,
+  });
+  if (!ok) {
+    console.log("취소했습니다. 비용은 나가지 않았습니다.");
+    return null;
+  }
+
+  console.log(opts.waitingMessage);
+  const response = await client.beta.messages.parse({
+    model: MODEL,
+    max_tokens: MAX_OUTPUT,
+    system: opts.system,
+    messages,
+    output_config: { effort: "medium", format: betaZodOutputFormat(opts.schema) },
+    // 안전 필터가 드물게 거절하면 서버가 자동으로 다른 모델로 다시 시도한다.
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+  });
+
+  const spent = logUsage({
+    project: opts.project,
+    stage: opts.stage,
+    inputTokens: response.usage.input_tokens,
+    outputTokens: response.usage.output_tokens,
+  });
+  console.log(`   실제 사용: ${money(spent)}`);
+
+  if (response.stop_reason === "refusal") {
+    throw new Error("AI가 이 요청을 거절했습니다. 소재나 요청 문구를 바꿔 다시 시도해 주세요.");
+  }
+  if (response.stop_reason === "max_tokens" || !response.parsed_output) {
+    throw new Error("AI 응답이 중간에 끊겼습니다. 한 번 더 실행해 주세요.");
+  }
+  return response.parsed_output as T;
 }
 
 const USAGE_FILE = path.join(WORKSPACE_DIR, "usage.jsonl");
