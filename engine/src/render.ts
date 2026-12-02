@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
+import { getBrowserExecutable } from "./browser.js";
 import { ENGINE_DIR } from "./paths.js";
 import { writeTestTone } from "./tone.js";
 import type { TestCardProps } from "../remotion/TestCard.js";
@@ -27,13 +28,21 @@ export async function renderTestVideo(projectDir: string): Promise<string> {
     audioFile: "audio/test-tone.wav",
   };
 
-  const composition = await selectComposition({ serveUrl, id: "TestCard", inputProps });
+  const browserExecutable = await getBrowserExecutable();
+  const composition = await selectComposition({
+    serveUrl,
+    browserExecutable,
+    id: "TestCard",
+    inputProps,
+    logLevel: process.env.AETHERCUT_DEBUG ? "verbose" : "info",
+  });
 
   const out = path.join(projectDir, "output", "test.mp4");
   console.log("2/3 영상을 만드는 중… (처음 한 번은 렌더용 브라우저를 내려받느라 1~2분 걸립니다)");
   let last = -1;
   await renderMedia({
     serveUrl,
+    browserExecutable,
     composition,
     inputProps,
     codec: "h264",
@@ -42,6 +51,8 @@ export async function renderTestVideo(projectDir: string): Promise<string> {
     hardwareAcceleration: "required",
     videoBitrate: "10M",
     outputLocation: out,
+    // 문제를 찾을 때만 AETHERCUT_DEBUG=1 로 자세한 기록을 켠다.
+    logLevel: process.env.AETHERCUT_DEBUG ? "verbose" : "info",
     onProgress: ({ progress }) => {
       const pct = Math.floor(progress * 10) * 10;
       if (pct !== last) {
