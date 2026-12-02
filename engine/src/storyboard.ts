@@ -21,7 +21,7 @@ export function cutsNeeded(seconds: number): number {
 }
 
 /** 자막을 화면에 맞게 줄바꿈한다(한 줄 최대 14자, 띄어쓰기 기준). */
-export function wrapSubtitle(text: string, max = DEFAULT_SPEC.subtitle.maxCharsPerLine): string[] {
+export function wrapSubtitle(text: string, max: number = DEFAULT_SPEC.subtitle.maxCharsPerLine): string[] {
   const words = text.trim().split(/\s+/);
   const lines: string[] = [];
   let cur = "";

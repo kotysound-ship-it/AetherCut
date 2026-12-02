@@ -2,13 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
-import type { ShortCut, ShortLine, ShortProps } from "../remotion/Short.js";
-import { shortDefaults } from "../remotion/Short.js";
+import type { ShortCut, ShortLine, ShortProps, Title } from "../remotion/Short.js";
+import { PRESETS, shortDefaults } from "../remotion/Short.js";
 import type { TestCardProps } from "../remotion/TestCard.js";
 import { getBrowserExecutable } from "./browser.js";
 import { ENGINE_DIR } from "./paths.js";
 import { prepareBroll } from "./prep.js";
-import type { Storyboard } from "./storyboard.js";
+import type { SavedScript } from "./script.js";
+import { wrapSubtitle, type Storyboard } from "./storyboard.js";
 import { writeTestTone } from "./tone.js";
 import type { Narration } from "./voice.js";
 
@@ -71,22 +72,31 @@ export async function renderTestVideo(projectDir: string): Promise<string> {
 
 const TAIL = 0.6; // 마지막 말 뒤 여유(초)
 
+export type RenderOptions = { preset: string; title: Title | null; emoji: string[] };
+
 /** 스토리보드 + 나레이션 + 손질한 B-roll → 완성 영상 설계도의 입력값 */
 export function buildShortProps(
   board: Storyboard,
   narration: Narration,
   broll: Map<number, string>,
+  opts: RenderOptions = { preset: "vlog", title: null, emoji: [] },
 ): ShortProps {
+  const style = PRESETS[opts.preset];
+  if (!style) throw new Error(`스타일 이름은 ${Object.keys(PRESETS).join(", ")} 중 하나로 적어 주세요.`);
   const lines: ShortLine[] = [];
   let t = 0;
   narration.lines.forEach((l, i) => {
     const cut = board.cuts.find((c) => c.line === l.line);
     const next = t + l.duration + narration.gap;
+    const emoji = opts.emoji[i] ?? "";
+    // 이모지는 자막에만 붙인다(나레이션으로 읽히지 않게).
+    const wrapped = wrapSubtitle(l.text, style.maxChars);
+    if (emoji) wrapped[wrapped.length - 1] += emoji;
     lines.push({
       start: Math.round(t * 1000) / 1000,
       end: Math.round((i === narration.lines.length - 1 ? t + l.duration + TAIL : next) * 1000) / 1000,
       audio: l.file,
-      subtitle: cut?.subtitle ?? [l.text],
+      subtitle: wrapped,
       highlight: cut?.highlight ?? "",
     });
     t = next;
@@ -100,7 +110,7 @@ export function buildShortProps(
     transition: c.transition,
     overlay: c.text_overlay,
   }));
-  return { ...shortDefaults, totalSeconds, cuts, lines };
+  return { ...shortDefaults, totalSeconds, cuts, lines, title: opts.title?.main ? opts.title : null, style };
 }
 
 export async function renderFinal(projectDir: string): Promise<{ out: string; props: ShortProps }> {
@@ -121,7 +131,14 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
   if (missing.length) console.log(`   ⚠️ 영상이 없는 컷(검은 화면): ${missing.join(", ")}`);
 
   console.log("2/3 조립하고 렌더하기");
-  const props = buildShortProps(board, narration, broll);
+  const meta = JSON.parse(fs.readFileSync(path.join(projectDir, "project.json"), "utf8"));
+  const script = read<SavedScript>("02_script.json", "아직 스크립트가 없습니다.");
+  const chosen = script.versions[(script.selected ?? 1) - 1]!;
+  const props = buildShortProps(board, narration, broll, {
+    preset: meta.look?.preset ?? "vlog",
+    title: meta.title ?? null,
+    emoji: chosen.lines.map((l) => (l as { emoji?: string }).emoji ?? ""),
+  });
   const out = path.join(projectDir, "output", "final.mp4");
   await renderComposition(projectDir, "Short", props as unknown as Record<string, unknown>, out);
   console.log("3/3 완료");

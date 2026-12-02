@@ -19,6 +19,8 @@ npm run voice -- "소재 이름" 3 1.1        # ④ 3번 목소리로 정하기 
 npm run narrate -- "소재 이름"            # ④ 문장별 나레이션 만들기 + 스토리보드 시간 맞추기 (ElevenLabs 글자 수 차감)
 npm run narrate -- "소재 이름" 3          # ④ 3번 문장만 다시 만들기
 npm run listen -- "소재 이름" [번호]      # ④ 나레이션 듣기
+npm run title -- "소재 이름" "큰 제목👶" "보조 문구"   # ⑤ 첫 화면 제목 (빈 제목 "" 이면 끄기)
+npm run look -- "소재 이름" vlog          # ⑤ 영상 스타일: vlog(차분·둥근 자막, 기본) / punchy(정보형·강조색·큰 숫자)
 npm run render -- "소재 이름"             # ⑤ 완성 영상 만들기 → output/final.mp4 (무료, 내 Mac에서 처리)
 ```
 

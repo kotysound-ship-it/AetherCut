@@ -1,5 +1,6 @@
 import React from "react";
 import { Composition } from "remotion";
+import "./fonts";
 import { Short, shortDefaults } from "./Short";
 import { TestCard, testCardSchemaDefaults } from "./TestCard";
 

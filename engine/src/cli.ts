@@ -1,4 +1,6 @@
+import fs from "node:fs";
 import path from "node:path";
+import { PRESETS } from "../remotion/Short.js";
 import { collectBroll } from "./broll.js";
 import { createProject, findProject } from "./project.js";
 import { renderFinal, renderTestVideo } from "./render.js";
@@ -153,6 +155,31 @@ async function main() {
       await listen(findProject(name), num ? Number(num) : undefined);
       return;
     }
+    case "title": {
+      // npm run title -- "프로젝트 이름" "큰 제목" "보조 문구(선택)"   → 빈 제목 "" 이면 제목 화면 끄기
+      const [name, main, sub = ""] = rest;
+      if (!name || main === undefined) throw new Error('예: npm run title -- "육아템 추천" "아기 치즈 호빵👶" "두부와 당근을 넣은"');
+      const dir = findProject(name);
+      const file = path.join(dir, "project.json");
+      const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+      meta.title = main ? { main, sub } : null;
+      fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
+      console.log(main ? `✅ 첫 화면 제목: "${main}"${sub ? ` / 보조: "${sub}"` : ""}` : "✅ 첫 화면 제목을 껐습니다.");
+      return;
+    }
+    case "look": {
+      // npm run look -- "프로젝트 이름" vlog|punchy
+      const [name, preset] = rest;
+      if (!name || !preset || !(preset in PRESETS)) {
+        throw new Error(`예: npm run look -- "육아템 추천" vlog   (고를 수 있는 스타일: ${Object.keys(PRESETS).join(", ")})`);
+      }
+      const file = path.join(findProject(name), "project.json");
+      const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+      meta.look = { ...(meta.look ?? {}), preset };
+      fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
+      console.log(`✅ 영상 스타일을 "${preset}"(으)로 정했습니다. 다시 만들기: npm run render -- "${name}"`);
+      return;
+    }
     case "render": {
       const name = rest.join(" ").trim();
       if (!name) throw new Error('예: npm run render -- "육아템 추천"');
@@ -164,7 +191,7 @@ async function main() {
     }
     default:
       console.log(
-        "사용할 수 있는 명령: new, test-render, script, pick, storyboard, broll, voices, voice, narrate, listen, render",
+        "사용할 수 있는 명령: new, test-render, script, pick, storyboard, broll, voices, voice, narrate, listen, title, look, render",
       );
       process.exitCode = 1;
   }

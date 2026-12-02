@@ -10,10 +10,13 @@ const Line = z.object({
   highlight: z
     .string()
     .describe("자막에서 색으로 강조할 핵심 단어(문장 안에 그대로 있는 단어). 없으면 빈 문자열"),
+  emoji: z.string().describe("자막 끝에 붙일 이모지 1개(나레이션으로는 읽지 않음). 어울리지 않으면 빈 문자열"),
 });
 const Version = z.object({
   label: z.string().describe("이 버전의 특징을 6~12자로. 예: 숫자형 훅, 반전형"),
   hook_type: z.enum(["질문", "반전", "숫자", "모르면 손해"]),
+  title_main: z.string().describe("첫 화면 큰 제목. 공백 포함 12자 이내, 끝에 이모지 1개 가능. 예: 아기 치즈 호빵👶"),
+  title_sub: z.string().describe("큰 제목 위 비스듬한 손글씨 보조 문구. 공백 포함 12자 이내. 예: 두부와 당근을 넣은"),
   lines: z.array(Line),
   why: z.string().describe("이 버전이 왜 반응이 좋을 것 같은지 한두 문장"),
 });
@@ -35,7 +38,8 @@ const SYSTEM = `당신은 한국어 숏폼(YouTube Shorts·Instagram Reels) 전�
 - 전체 길이 30~45초: 나레이션 글자 수 합계(공백 제외) 150~250자.
 - 한 문장 = 한 화면 = 한 자막. 문장은 짧게, 한 문장 28자 이내(자막 두 줄, 한 줄 14자 기준).
 - CTA는 저장·팔로우·댓글 유도 또는 다음 영상 예고.
-- 말하듯 자연스러운 구어체. 이모지·해시태그는 넣지 않습니다(나레이션으로 읽히므로).
+- 말하듯 자연스러운 구어체. text 에는 이모지·해시태그를 넣지 않습니다(나레이션으로 읽히므로). 이모지는 emoji 칸에 따로, 전체 문장의 절반 이하에만 씁니다.
+- 첫 화면 제목(title_main, title_sub)은 첫 문장(hook)과 같은 내용을 짧게 줄여 씁니다.
 - 사실 정보(건강·의학·금융·통계)는 단정하지 말고, 확인이 필요한 주장은 fact_check 에 따로 적습니다.
 - 실제 인물·브랜드를 비방하거나 저작권 있는 대사·가사를 인용하지 않습니다.`;
 
@@ -135,10 +139,12 @@ export function pickVersion(projectDir: string, n: number) {
     throw new Error(`버전 번호는 1~${data.versions.length} 중에서 골라 주세요.`);
   }
   data.selected = n;
+  const v = data.versions[n - 1]!;
   fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
   const metaFile = path.join(projectDir, "project.json");
   const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
   meta.stage = Math.max(meta.stage ?? 1, 3); // ② 승인 → 다음은 ③ 스토리보드
+  if (v.title_main) meta.title = { main: v.title_main, sub: v.title_sub ?? "" };
   fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2) + "\n");
   fs.writeFileSync(path.join(projectDir, "02_script.md"), renderMarkdown(meta.name, data));
   return data.versions[n - 1];

@@ -15,7 +15,9 @@
     "voice": "tsx src/cli.ts voice",
     "narrate": "tsx src/cli.ts narrate",
     "listen": "tsx src/cli.ts listen",
-    "render": "tsx src/cli.ts render"
+    "render": "tsx src/cli.ts render",
+    "title": "tsx src/cli.ts title",
+    "look": "tsx src/cli.ts look"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",
