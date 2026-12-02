@@ -5,10 +5,12 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { WORKSPACE_DIR } from "./paths.js";
 import { cleanName } from "./project.js";
+import { transcribe, type SttWord } from "./stt.js";
 
 // 레퍼런스 역분석(REA, CLAUDE.md §12)
 // 2-1 영상 넣기: 사용자가 가진 영상 파일을 분석용 폴더로 복사하고, 분석이 끝나면 원본 사본을 지운다.
 // 2-2 컷 경계 감지: 모든 프레임을 작은 화면(48×85)으로 줄여 앞 프레임과의 차이로 하드컷을 찾는다.
+// 2-3 음성 인식: Mac 내장 음성 인식으로 말한 내용과 단어별 시각을 뽑아 말 빠르기·쉬는 간격을 잰다.
 const run = promisify(execFile);
 const require = createRequire(import.meta.url);
 export const REFERENCES_DIR = path.join(WORKSPACE_DIR, "references");
@@ -25,7 +27,7 @@ function bins() {
   };
 }
 
-export type SourceInfo = { file: string; duration: number; width: number; height: number; fps: number };
+export type SourceInfo = { file: string; duration: number; width: number; height: number; fps: number; hasAudio: boolean };
 
 async function probe(file: string): Promise<SourceInfo> {
   const { ffprobe, env } = bins();
@@ -35,6 +37,7 @@ async function probe(file: string): Promise<SourceInfo> {
     { env },
   );
   const j = JSON.parse(stdout);
+  const audio = await run(ffprobe, ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", file], { env });
   const s = j.streams?.[0];
   if (!s) throw new Error("영상 화면이 들어 있지 않은 파일입니다.");
   const [a, b] = String(s.avg_frame_rate ?? "30/1").split("/").map(Number);
@@ -44,6 +47,7 @@ async function probe(file: string): Promise<SourceInfo> {
     width: s.width,
     height: s.height,
     fps: b ? Math.round((a! / b) * 100) / 100 : 30,
+    hasAudio: audio.stdout.trim().length > 0,
   };
 }
 
@@ -145,6 +149,142 @@ export async function analyzeCuts(file: string) {
   return { info, cuts, stats: cutStats(cuts), diffs };
 }
 
+// ── 2-3 음성 인식 + 말 빠르기
+async function extractWav(file: string, out: string) {
+  const { ffmpeg, env } = bins();
+  await run(ffmpeg, ["-y", "-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", out], { env });
+}
+
+export type Speech = {
+  locale: string;
+  words: SttWord[];
+  pauses: { start: number; duration: number }[]; // 말하는 도중 쉰 곳
+  text: string;
+  stats: {
+    words: number;
+    firstWordAt: number; // 첫 말이 나오는 시각(초)
+    speakingSeconds: number; // 실제로 말하는 시간(쉰 곳 제외)
+    coverage: number; // 영상 중 말하는 비율(0~1)
+    syllablesPerSecond: number; // 말 빠르기: 1초에 몇 글자(음절)
+    pauses: number; // 0.2초 이상 쉰 횟수
+    averagePause: number;
+    longestPause: number;
+    pausesMeasured: boolean; // false = 배경음이 커서 쉼을 재지 못함(말 빠르기는 쉼 포함이라 실제보다 조금 느리게 나옴)
+    confidence: number | null; // 인식 확신도 평균(0~1)
+  } | null;
+};
+
+const PAUSE = 0.2; // 이보다 길게 조용하면 "쉼"
+const HOP = 0.02; // 20ms마다 소리 크기를 잰다
+const syllables = (t: string) => (t.match(/[가-힣]/g)?.length ?? 0) + (t.match(/[A-Za-z]+|\d+/g)?.length ?? 0);
+
+/** 16bit 모노 wav → 20ms마다의 소리 크기(dB). */
+export function loudnessTrack(wavFile: string): { db: number[]; hop: number } {
+  const buf = fs.readFileSync(wavFile);
+  let o = 12;
+  let pcm: Buffer | null = null;
+  let rate = 16000;
+  while (o + 8 <= buf.length) {
+    const id = buf.toString("ascii", o, o + 4);
+    const size = buf.readUInt32LE(o + 4);
+    if (id === "fmt ") rate = buf.readUInt32LE(o + 12);
+    if (id === "data") {
+      pcm = buf.subarray(o + 8, Math.min(buf.length, o + 8 + size));
+      break;
+    }
+    o += 8 + size + (size & 1);
+  }
+  if (!pcm) return { db: [], hop: HOP };
+  const hop = Math.round(rate * HOP);
+  const n = Math.floor(pcm.length / 2);
+  const db: number[] = [];
+  for (let k = 0; k + hop <= n; k += hop) {
+    let e = 0;
+    for (let i = k; i < k + hop; i++) {
+      const x = pcm.readInt16LE(i * 2);
+      e += x * x;
+    }
+    db.push(10 * Math.log10(e / hop + 1));
+  }
+  return { db, hop: HOP };
+}
+
+/**
+ * 쉬는 곳 찾기: 영상에서 소리가 큰 쪽(상위 10%)보다 15dB 넘게 조용한 구간이 0.2초 이상 이어지면 쉼.
+ * (Mac 음성 인식은 단어 사이를 빈틈없이 이어 붙여 시각을 주므로, 쉼은 소리 크기로 잰다.)
+ * 첫 말 전·마지막 말 뒤는 빼고 말하는 도중의 쉼만 센다.
+ */
+export function findPauses(db: number[], hop: number, from: number, to: number): { pauses: { start: number; duration: number }[]; reliable: boolean } {
+  if (!db.length) return { pauses: [], reliable: false };
+  const sorted = [...db].sort((x, y) => x - y);
+  const p10 = sorted[Math.floor(sorted.length * 0.1)]!;
+  const p90 = sorted[Math.floor(sorted.length * 0.9)]!;
+  // 배경음악이 크게 깔려 조용한 곳과 말하는 곳의 차이가 작으면(25dB 미만) 쉼을 믿을 수 없다.
+  if (p90 - p10 < 25) return { pauses: [], reliable: false };
+  const th = p90 - 15;
+  const out: { start: number; duration: number }[] = [];
+  let st = -1;
+  for (let j = 0; j <= db.length; j++) {
+    const quiet = j < db.length && db[j]! < th;
+    if (quiet && st < 0) st = j;
+    if (!quiet && st >= 0) {
+      const s = st * hop;
+      const e = j * hop;
+      if (e - s >= PAUSE && s > from && e < to) out.push({ start: round(s), duration: round(e - s) });
+      st = -1;
+    }
+  }
+  return { pauses: out, reliable: true };
+}
+
+export function speechStats(words: SttWord[], duration: number, pauses: { start: number; duration: number }[], reliable: boolean): Speech["stats"] {
+  if (words.length < 3) return null;
+  const first = words[0]!.start;
+  const last = words[words.length - 1]!.end;
+  const paused = pauses.reduce((a, p) => a + p.duration, 0);
+  const speaking = Math.max(0.1, last - first - paused);
+  const confs = words.map((w) => w.conf).filter((c): c is number => c != null);
+  const syl = words.reduce((n, w) => n + syllables(w.text), 0);
+  const gaps = pauses.map((p) => p.duration);
+  return {
+    words: words.length,
+    firstWordAt: round(first),
+    speakingSeconds: round(speaking),
+    coverage: round(Math.min(1, speaking / duration)),
+    syllablesPerSecond: round(syl / speaking),
+    pauses: gaps.length,
+    averagePause: gaps.length ? round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : 0,
+    longestPause: gaps.length ? round(Math.max(...gaps)) : 0,
+    pausesMeasured: reliable,
+    confidence: confs.length ? round(confs.reduce((a, b) => a + b, 0) / confs.length) : null,
+  };
+}
+
+export async function analyzeSpeech(file: string, info: SourceInfo, workDir: string): Promise<Speech | null> {
+  if (!info.hasAudio) return null;
+  const wav = path.join(workDir, "audio.wav");
+  await extractWav(file, wav);
+  const r = await transcribe(wav);
+  const words = r.segments.flatMap((s) => s.words).map((w) => ({ ...w, start: round(w.start), end: round(w.end), conf: w.conf == null ? null : round(w.conf) }));
+  const { db, hop } = loudnessTrack(wav);
+  const { pauses, reliable } = words.length ? findPauses(db, hop, words[0]!.start, words[words.length - 1]!.end) : { pauses: [], reliable: false };
+  return {
+    locale: r.locale,
+    words,
+    pauses,
+    text: r.segments.map((s) => s.text).join(" ").trim(),
+    stats: speechStats(words, info.duration, pauses, reliable),
+  };
+}
+
+/** 컷마다 그 안에서 말한 내용(단어 가운데 시각 기준). */
+function wordsInCut(c: Cut, words: SttWord[]) {
+  return words
+    .filter((w) => (w.start + w.end) / 2 >= c.start && (w.start + w.end) / 2 < c.end)
+    .map((w) => w.text)
+    .join(" ");
+}
+
 // ── 2-1 영상 넣기 + 분석 실행
 export type Analysis = {
   name: string;
@@ -153,6 +293,7 @@ export type Analysis = {
   source: SourceInfo;
   cuts: Cut[];
   stats: ReturnType<typeof cutStats>;
+  speech: Speech | null; // null = 소리가 없는 영상
 };
 
 export async function analyzeReference(input: string, name?: string, keepSource = false) {
@@ -169,6 +310,7 @@ export async function analyzeReference(input: string, name?: string, keepSource 
   fs.copyFileSync(from, copy);
   try {
     const { info, cuts, stats } = await analyzeCuts(copy);
+    const speech = await analyzeSpeech(copy, info, work);
     const analysis: Analysis = {
       name: refName,
       createdAt: new Date().toISOString(),
@@ -176,6 +318,7 @@ export async function analyzeReference(input: string, name?: string, keepSource 
       source: { ...info, file: path.basename(from) },
       cuts,
       stats,
+      speech,
     };
     fs.writeFileSync(path.join(dir, "analysis.json"), JSON.stringify(analysis, null, 2) + "\n");
     fs.writeFileSync(path.join(dir, "outline.md"), renderOutline(analysis));
@@ -203,11 +346,37 @@ export function renderOutline(a: Analysis): string {
     `- 컷 ${s.count}개 · 평균 ${s.average}초 · 가운데값 ${s.median}초 · 가장 짧은 컷 ${s.shortest}초 · 가장 긴 컷 ${s.longest}초`,
     `- 1분당 컷 ${s.perMinute}번 · 3초 넘는 컷 ${s.over3s}개`,
     "",
-    "| # | 시작 | 길이 | |",
-    "|---|---|---|---|",
-    ...a.cuts.map((c) => `| ${c.index} | ${c.start.toFixed(1)}초 | ${c.duration.toFixed(1)}초 | ${bar(c.duration, scale)} |`),
+    "| # | 시작 | 길이 | | 말 |",
+    "|---|---|---|---|---|",
+    ...a.cuts.map(
+      (c) =>
+        `| ${c.index} | ${c.start.toFixed(1)}초 | ${c.duration.toFixed(1)}초 | ${bar(c.duration, scale)} | ${a.speech ? wordsInCut(c, a.speech.words).replace(/\|/g, "/") : ""} |`,
+    ),
     "",
     "> 하드컷(장면이 한 번에 바뀌는 것) 기준입니다. 천천히 겹치는 전환(디졸브)은 하나의 컷으로 잡힐 수 있습니다.",
     "",
+    ...speechSection(a),
   ].join("\n");
+}
+
+function speechSection(a: Analysis): string[] {
+  const head = ["## 말(음성)", ""];
+  if (!a.speech) return [...head, "- 소리가 없는 영상입니다.", ""];
+  const t = a.speech.stats;
+  if (!t) return [...head, "- 말소리를 찾지 못했습니다. 음악·효과음만 있는 영상(자막+배경음악 스타일)일 가능성이 큽니다.", ""];
+  const pace = t.syllablesPerSecond >= 7 ? "빠른 편" : t.syllablesPerSecond >= 5 ? "보통" : "느린 편";
+  const lines = [
+    ...head,
+    `- 첫 말: ${t.firstWordAt.toFixed(1)}초에 시작`,
+    `- 말하는 시간: ${t.speakingSeconds.toFixed(1)}초 (영상의 ${Math.round(t.coverage * 100)}%)`,
+    `- 말 빠르기: 1초에 ${t.pausesMeasured ? "" : "약 "}${t.syllablesPerSecond}글자 (${pace} · 참고: 한국어 보통 대화 약 5~6글자)`,
+    t.pausesMeasured
+      ? `- 0.2초 넘게 쉰 곳: ${t.pauses}번 · 평균 ${t.averagePause}초 · 가장 길게 ${t.longestPause}초`
+      : "- 쉰 곳: 배경음이 커서 정확히 재지 못했습니다(그래서 말 빠르기도 실제보다 조금 느리게 나왔을 수 있습니다)",
+  ];
+  if (t.confidence != null) {
+    lines.push(`- 인식 확신도: ${Math.round(t.confidence * 100)}%${t.confidence < 0.6 ? " (낮음: 배경음이 크거나 말이 겹쳐 받아쓰기가 부정확할 수 있습니다)" : ""}`);
+  }
+  lines.push("", "### 받아쓰기", "", a.speech.text, "", "> Mac에 들어 있는 음성 인식으로 받아썼습니다(인터넷으로 보내지 않음). 고유명사·숫자는 틀릴 수 있습니다.", "");
+  return lines;
 }
