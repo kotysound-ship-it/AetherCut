@@ -1,0 +1,17 @@
+# 비밀번호류 — 절대 공유 금지
+.env
+.env.*
+!.env.example
+
+# 설치되는 부품·빌드 결과물
+node_modules/
+dist/
+build/
+out/
+*.dmg
+
+# 사용자 작업물(영상·음성 파일이 커서 git에 넣지 않음)
+workspace/projects/*
+!workspace/projects/.gitkeep
+
+.DS_Store
