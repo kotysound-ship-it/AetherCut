@@ -10,7 +10,8 @@ import { analyzeReference } from "./rea.js";
 import { STYLE_QUERY, composeMusic, installBgm, listenMusic, pickMusic, searchMusic } from "./music.js";
 import { generateScript, measure, pickVersion } from "./script.js";
 import { generateStoryboard } from "./storyboard.js";
-import { describeTemplate, listTemplates, loadTemplate, parseTemplate } from "./template.js";
+import { BUILTIN_IDS, describeTemplate, listTemplates, loadTemplate, parseTemplate, saveTemplate, templateFile } from "./template.js";
+import { makeTemplate } from "./template-make.js";
 import { makeUploadPackage } from "./upload.js";
 import { listVoices, listen, narrate, previewVoice, setProjectVoice } from "./voice.js";
 
@@ -343,6 +344,28 @@ async function main() {
       const t = id.endsWith(".json") && fs.existsSync(asFile) ? parseTemplate(JSON.parse(fs.readFileSync(asFile, "utf8")), path.basename(asFile)) : loadTemplate(id.trim());
       console.log(describeTemplate(t));
       console.log("\n   ✅ 형식 검사 통과");
+      return;
+    }
+    case "template-make": {
+      // npm run template-make -- "레퍼런스 분석 이름" ["템플릿 이름"] [--no-ai]
+      const [ref, tname] = rest;
+      if (!ref) throw new Error('레퍼런스 분석 이름을 적어 주세요. 예: npm run template-make -- "엔진 테스트 분석"');
+      const r = await makeTemplate(ref.trim(), tname?.trim(), { ai: !noAi, autoYes });
+      if (!r) return;
+      const t = r.template;
+      // 같은 이름이 있으면 덮어쓰지 않고 뒤에 번호를 붙인다(기본 템플릿 이름도 피함).
+      let id = t.id;
+      for (let n = 2; fs.existsSync(templateFile(id)) || BUILTIN_IDS.includes(id); n++) id = `${t.id}-${n}`;
+      t.id = id;
+      const file = saveTemplate(t);
+      console.log(`\n✅ 템플릿을 만들었습니다: ${file}\n`);
+      console.log(describeTemplate(t));
+      if (r.removed.length) {
+        console.log(`\n   🔒 레퍼런스 문장과 겹쳐서 뺀 규칙 ${r.removed.length}개(템플릿에는 형식만 남깁니다):`);
+        for (const x of r.removed) console.log(`      - ${x}`);
+      }
+      if (r.bottomTooLow) console.log("\n   ⚠️ 레퍼런스 자막이 화면 맨 아래(플랫폼 버튼 영역)까지 내려와 있어, 템플릿에서는 조금 올렸습니다.");
+      console.log(`\n   자세히 보기: npm run template -- "${id}"`);
       return;
     }
     case "research": {

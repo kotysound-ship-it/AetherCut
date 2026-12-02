@@ -12,6 +12,7 @@ npm run rea -- "프로젝트 이름"                 # 우리가 만든 완성 �
 #   무료 분석 뒤 대표 장면 AI 해석(유료, 약 100~150원)을 물어봅니다. y = 진행, n = 건너뛰기. 처음부터 빼려면 끝에 --no-ai
 npm run templates                              # 템플릿 목록(기본: vlog · minimal · punchy)
 npm run template -- punchy                     # 템플릿 내용 요약 + 형식 검사 (파일.json 도 가능)
+npm run template-make -- "레퍼런스 분석 이름" ["템플릿 이름"]   # 분석 결과로 템플릿 만들기(글 규칙 다듬기 유료 약 34~57원, 무료로 하려면 --no-ai)
 npm run research -- "자취 요리"           # ① 최근 30일 인기 숏츠로 후보 소재 5~10개 (YouTube 무료 + AI 비용 약 100원, 승인 후)
 npm run research -- "자취 요리" 60 "직접 촬영 쉬운 것 위주"   # ① 기간·추가 요청 지정
 npm run choose -- "자취 요리" 2           # ① 2번 후보로 새 프로젝트 만들기 (조사 내용이 스크립트에 반영됨)
