@@ -28,7 +28,9 @@
     "music-listen": "tsx src/cli.ts music-listen",
     "music-pick": "tsx src/cli.ts music-pick",
     "music-make": "tsx src/cli.ts music-make",
-    "upload": "tsx src/cli.ts upload"
+    "upload": "tsx src/cli.ts upload",
+    "templates": "tsx src/cli.ts templates",
+    "template": "tsx src/cli.ts template"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

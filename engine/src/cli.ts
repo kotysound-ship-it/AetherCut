@@ -10,6 +10,7 @@ import { analyzeReference } from "./rea.js";
 import { STYLE_QUERY, composeMusic, installBgm, listenMusic, pickMusic, searchMusic } from "./music.js";
 import { generateScript, measure, pickVersion } from "./script.js";
 import { generateStoryboard } from "./storyboard.js";
+import { describeTemplate, listTemplates, loadTemplate, parseTemplate } from "./template.js";
 import { makeUploadPackage } from "./upload.js";
 import { listVoices, listen, narrate, previewVoice, setProjectVoice } from "./voice.js";
 
@@ -324,6 +325,24 @@ async function main() {
       const outline = path.join(dir, "outline.md");
       console.log(`\n   편집 아웃라인(컷 표)을 엽니다: ${outline}`);
       spawn("open", [outline], { stdio: "ignore", detached: true }).unref();
+      return;
+    }
+    case "templates": {
+      // npm run templates  → 템플릿 목록
+      const all = listTemplates();
+      console.log(`📚 템플릿 ${all.length}개`);
+      for (const t of all) console.log(`   - ${t.id} · ${t.name} [${t.kind}]${t.error ? `\n${t.error}` : ""}`);
+      console.log('\n   자세히 보기: npm run template -- "이름"');
+      return;
+    }
+    case "template": {
+      // npm run template -- "이름" | "파일.json"  → 내용 요약(파일이면 형식 검사)
+      const [id] = rest;
+      if (!id) throw new Error('템플릿 이름을 적어 주세요. 예: npm run template -- punchy   (목록: npm run templates)');
+      const asFile = path.resolve(id.replace(/^~(?=\/)/, process.env.HOME ?? "~"));
+      const t = id.endsWith(".json") && fs.existsSync(asFile) ? parseTemplate(JSON.parse(fs.readFileSync(asFile, "utf8")), path.basename(asFile)) : loadTemplate(id.trim());
+      console.log(describeTemplate(t));
+      console.log("\n   ✅ 형식 검사 통과");
       return;
     }
     case "research": {

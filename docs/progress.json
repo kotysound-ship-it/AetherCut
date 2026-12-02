@@ -117,6 +117,15 @@
     "date": "2026-12-02"
   },
   {
+    "id": "1-9",
+    "phase": 1,
+    "phase_name": "엔진 (터미널)",
+    "title": "B-roll이 말 내용과 맞는지 검사·개선",
+    "status": "예정",
+    "note": "REA AI 해석이 '엔진 테스트' 영상의 배경 영상 대부분이 주제와 무관(풍경·그래픽)하다고 지적. 3-3 템플릿 적용 때 함께 개선",
+    "date": ""
+  },
+  {
     "id": "2-1",
     "phase": 2,
     "phase_name": "레퍼런스 역분석 (REA)",
@@ -157,8 +166,8 @@
     "phase": 2,
     "phase_name": "레퍼런스 역분석 (REA)",
     "title": "대표 화면 AI 해석 + 편집 아웃라인",
-    "status": "사용자 대기",
-    "note": "기능 완료 · 무료 단계까지 시험 · 유료 해석(약 100~150원)은 사용자가 y 로 승인해 실행",
+    "status": "완료",
+    "note": "실제 1회 $0.102(약 148원) · 훅·구성·장면 종류·스타일·편집 규칙 7개 · 우리 테스트 영상의 B-roll이 주제와 안 맞는 문제를 찾아냄",
     "date": "2026-12-02"
   },
   {
@@ -166,9 +175,9 @@
     "phase": 3,
     "phase_name": "템플릿",
     "title": "템플릿 형식 설계 (template-schema.md)",
-    "status": "예정",
-    "note": "구조·컷 규칙·자막 스타일·오디오 규칙",
-    "date": ""
+    "status": "완료",
+    "note": "docs/template-schema.md · 기본 템플릿 3개(vlog·minimal·punchy) · npm run templates / template · 형식 검사",
+    "date": "2026-12-02"
   },
   {
     "id": "3-2",
