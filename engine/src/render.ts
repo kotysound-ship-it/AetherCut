@@ -7,7 +7,7 @@ import { PRESETS, shortDefaults } from "../remotion/Short.js";
 import type { TestCardProps } from "../remotion/TestCard.js";
 import { getBrowserExecutable } from "./browser.js";
 import { ENGINE_DIR } from "./paths.js";
-import { prepareBroll } from "./prep.js";
+import { normalizeBgm, prepareBroll } from "./prep.js";
 import type { SavedScript } from "./script.js";
 import { wrapSubtitle, type Storyboard } from "./storyboard.js";
 import { writeTestTone } from "./tone.js";
@@ -124,7 +124,8 @@ export function buildShortProps(
     });
     t += span;
   });
-  const bgm = opts.bgm ? { src: opts.bgm, volume: opts.voice ? 0.12 : 0.55 } : null;
+  // 곡 크기를 -16 LUFS로 맞춘 뒤(prep.ts normalizeBgm) 목소리가 있으면 약 -14dB 낮게 깐다.
+  const bgm = opts.bgm ? { src: opts.bgm, volume: opts.voice ? 0.2 : 1 } : null;
   return { ...shortDefaults, totalSeconds: r(t), cuts, lines, title: opts.title?.main ? opts.title : null, bgm, style };
 }
 
@@ -170,6 +171,8 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
     bgm,
     voice,
   });
+
+  if (props.bgm) props.bgm.src = await normalizeBgm(projectDir, props.bgm.src, props.totalSeconds);
 
   console.log("1/3 배경 영상 손질하기 (처음 한 번만 오래 걸림)");
   const broll = await prepareBroll(projectDir, new Map(props.cuts.map((c) => [c.index, c.end - c.start])));
