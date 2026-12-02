@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { BrollPick } from "./broll.js";
 import { askStructured } from "./claude.js";
 import type { SavedScript } from "./script.js";
+import { voiceOn } from "./template.js";
 import { quota } from "./voice.js";
 
 // ⑥ 업로드 패키지: 제목 3안 · 설명문 · 해시태그 · 썸네일(커버) 문구 + 출처 · AI 사용 안내 · 커버 이미지
@@ -111,7 +112,7 @@ export async function makeUploadPackage(projectDir: string, request: string, aut
   });
   if (!result) return null;
 
-  const voiceUsed = meta.look?.voice !== false && fs.existsSync(path.join(projectDir, "audio", "narration.json"));
+  const voiceUsed = voiceOn(meta) && fs.existsSync(path.join(projectDir, "audio", "narration.json"));
   let tier: string | null = null;
   if (voiceUsed) {
     try {

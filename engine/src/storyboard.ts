@@ -4,6 +4,7 @@ import { z } from "zod";
 import { askStructured } from "./claude.js";
 import type { SavedScript } from "./script.js";
 import { DEFAULT_SPEC } from "./spec.js";
+import { charsPerSecond, projectTemplate, storyboardGuide, type TemplateT } from "./template.js";
 
 // ── 시간 계산(코드가 함): 같은 입력이면 항상 같은 결과, 비용 없음.
 // 나레이션 실제 길이는 ④ AI 목소리 단계(§14)에서 측정해 다시 맞춘다. 지금은 예상값.
@@ -11,13 +12,18 @@ const CHARS_PER_SEC = 5.5; // 한국어 나레이션 평균
 const MIN_LINE_SEC = 1.2;
 const MAX_CUT_SEC = 3; // §6: 3초 이상 같은 화면 금지
 
-export function lineSeconds(text: string): number {
+export function lineSeconds(text: string, cps: number = CHARS_PER_SEC): number {
   const chars = text.replace(/\s/g, "").length;
-  return Math.max(MIN_LINE_SEC, chars / CHARS_PER_SEC);
+  return Math.max(MIN_LINE_SEC, chars / cps);
 }
 
-export function cutsNeeded(seconds: number): number {
-  return Math.max(1, Math.ceil(seconds / MAX_CUT_SEC - 1e-9));
+/** 문장 하나에 컷 몇 개. 템플릿이 있으면 그 평균 컷 길이·문장당 컷 수·최대 컷 길이를 따른다. */
+export function cutsNeeded(seconds: number, t: TemplateT | null = null): number {
+  if (!t) return Math.max(1, Math.ceil(seconds / MAX_CUT_SEC - 1e-9));
+  const [lo, hi] = t.cuts.perSentence;
+  let n = Math.min(hi, Math.max(lo, Math.round(seconds / t.cuts.averageSeconds)));
+  while (seconds / n > t.cuts.maxSeconds + 1e-9) n++; // 최대 컷 길이는 반드시 지킨다
+  return Math.max(1, n);
 }
 
 /** 자막을 화면에 맞게 줄바꿈한다(한 줄 최대 14자, 띄어쓰기 기준). */
@@ -91,12 +97,13 @@ export function assemble(
   lines: SavedScript["versions"][number]["lines"],
   plan: z.infer<typeof StoryboardPlan>,
   scriptVersion: number,
+  tpl: TemplateT | null = null,
 ): Storyboard {
   const cuts: Cut[] = [];
   let t = 0;
   lines.forEach((l, i) => {
-    const sec = lineSeconds(l.text);
-    const n = cutsNeeded(sec);
+    const sec = lineSeconds(l.text, charsPerSecond(tpl));
+    const n = cutsNeeded(sec, tpl);
     const planned = plan.lines.find((p) => p.line === i + 1)?.cuts ?? [];
     const fallback: CutPlanT = {
       visual: "(장면 미정)",
@@ -121,7 +128,7 @@ export function assemble(
         section: l.section,
         start: round(start),
         end: round(end),
-        subtitle: wrapSubtitle(l.text),
+        subtitle: wrapSubtitle(l.text, tpl?.render.maxChars),
         highlight: l.highlight,
       });
     }
@@ -149,16 +156,18 @@ function readSelectedScript(projectDir: string) {
 export async function generateStoryboard(projectDir: string, request: string, autoYes: boolean) {
   const meta = JSON.parse(fs.readFileSync(path.join(projectDir, "project.json"), "utf8"));
   const { version, script } = readSelectedScript(projectDir);
+  const t = projectTemplate(meta);
 
   const table = script.lines
     .map((l, i) => {
-      const sec = lineSeconds(l.text);
-      return `${i + 1}. [${l.section}] "${l.text}" — 약 ${sec.toFixed(1)}초, 컷 수 ${cutsNeeded(sec)}`;
+      const sec = lineSeconds(l.text, charsPerSecond(t));
+      return `${i + 1}. [${l.section}] "${l.text}" — 약 ${sec.toFixed(1)}초, 컷 수 ${cutsNeeded(sec, t)}`;
     })
     .join("\n");
   const userText = [
     `소재: ${meta.name}`,
     request ? `추가 요청: ${request}` : "",
+    t ? `\n${storyboardGuide(t)}` : "",
     `\n나레이션 문장(번호 = line):\n${table}`,
   ]
     .filter(Boolean)
@@ -178,7 +187,7 @@ export async function generateStoryboard(projectDir: string, request: string, au
   });
   if (!plan) return null;
 
-  const board = assemble(script.lines, plan, version);
+  const board = assemble(script.lines, plan, version, t);
   fs.writeFileSync(path.join(projectDir, "03_storyboard.json"), JSON.stringify(board, null, 2) + "\n");
   fs.writeFileSync(path.join(projectDir, "03_storyboard.md"), renderStoryboard(meta.name, board));
   return board;

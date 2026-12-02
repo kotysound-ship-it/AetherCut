@@ -31,7 +31,8 @@
     "upload": "tsx src/cli.ts upload",
     "templates": "tsx src/cli.ts templates",
     "template": "tsx src/cli.ts template",
-    "template-make": "tsx src/cli.ts template-make"
+    "template-make": "tsx src/cli.ts template-make",
+    "use-template": "tsx src/cli.ts use-template"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

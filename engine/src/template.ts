@@ -306,3 +306,67 @@ export function describeTemplate(t: TemplateT): string {
     `   음악: ${t.audio.bgm.use ? t.audio.bgm.style : "없음"} · 전환 효과 ${t.render.transitions ? "있음" : "없음(하드컷)"}`,
   ].join("\n");
 }
+
+// ── 3-3 프로젝트에 템플릿 적용
+type Meta = { template?: string; look?: { preset?: string; voice?: boolean } };
+
+/** 프로젝트가 고른 템플릿(없으면 null — 예전 방식 그대로). */
+export function projectTemplate(meta: Meta): TemplateT | null {
+  return meta.template ? loadTemplate(meta.template) : null;
+}
+
+/** 목소리 사용 여부: 사용자가 voice-on/off 로 정했으면 그것, 아니면 템플릿, 둘 다 없으면 사용. */
+export function voiceOn(meta: Meta): boolean {
+  if (meta.look?.voice !== undefined) return meta.look.voice !== false;
+  const t = projectTemplate(meta);
+  return t ? t.speech.mode === "voice" : true;
+}
+
+/** 한 문장 예상 길이 계산에 쓰는 말 빠르기(1초 글자 수). */
+export function charsPerSecond(t: TemplateT | null): number {
+  return t?.speech.syllablesPerSecond ?? 5.5;
+}
+
+/** ② 스크립트 AI에게 덧붙일 템플릿 지시. */
+export function scriptGuide(t: TemplateT): string {
+  const cps = charsPerSecond(t);
+  const voiceless = t.speech.mode === "none";
+  // 목소리 없는 영상은 글을 읽는 속도(1초 약 4글자)로 분량을 잡는다.
+  const rate = voiceless ? 4 : cps;
+  const total = Math.round(t.structure.targetSeconds * rate * (voiceless ? 0.8 : 0.85));
+  const maxSentence = t.render.maxChars * t.subtitles.maxLines;
+  const sec = t.structure.sections
+    .map((s) => {
+      const secs = Math.round(s.ratio * t.structure.targetSeconds);
+      const part = s.role === "hook" ? "hook" : s.role === "cta" ? "cta" : "body";
+      return `- ${ROLE_NAMES[s.role]}(section=${part}) 약 ${secs}초 · 약 ${Math.round(secs * rate)}자: ${s.guide}`;
+    })
+    .join("\n");
+  return [
+    `<템플릿 "${t.name}">`,
+    "아래 템플릿 규칙이 기본 규칙(길이·문장 길이)보다 우선합니다. 세 버전 모두 이 구성을 따르고, 훅 방식만 서로 다르게 합니다.",
+    `- 목표 길이 약 ${t.structure.targetSeconds}초 → 나레이션 글자 수 합계(공백 제외) 약 ${Math.round(total * 0.9)}~${Math.round(total * 1.1)}자`,
+    `- 한 문장 ${maxSentence}자 이내(자막 ${t.subtitles.maxLines}줄 × 한 줄 ${t.render.maxChars}자)`,
+    voiceless ? "- 목소리 없이 자막으로만 읽히는 영상입니다. 짧고 읽기 쉬운 글로 씁니다." : `- 말투: ${t.speech.tone}`,
+    "구성:",
+    sec,
+    t.prompts.script.length ? "추가 규칙:\n" + t.prompts.script.map((r) => `- ${r}`).join("\n") : "",
+    "</템플릿>",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** ③ 스토리보드 AI에게 덧붙일 템플릿 지시. */
+export function storyboardGuide(t: TemplateT): string {
+  const mix = t.visuals.shotMix.map((s) => `${SHOT_NAMES[s.kind]} ${Math.round(s.share * 100)}%`).join(", ");
+  return [
+    `<템플릿 "${t.name}">`,
+    `- 장면 종류 비율 목표: ${mix}`,
+    `- 색감·톤: ${t.visuals.color}`,
+    t.render.transitions ? "- 전환 효과를 강조 지점에 적당히 씁니다." : "- 전환은 하드컷으로 합니다(transition = 하드컷).",
+    t.render.bigOverlay ? "- 숫자·핵심어는 text_overlay 로 크게 띄웁니다." : "- text_overlay 는 꼭 필요할 때만 씁니다.",
+    ...t.prompts.storyboard.map((r) => `- ${r}`),
+    "</템플릿>",
+  ].join("\n");
+}

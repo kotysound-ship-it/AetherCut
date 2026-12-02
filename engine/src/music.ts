@@ -4,6 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { askYes } from "./claude.js";
 import { ENGINE_DIR } from "./paths.js";
+import { projectTemplate, voiceOn } from "./template.js";
 import { apiKey as elevenKey, quota } from "./voice.js";
 
 // ④-3 배경음악 (CLAUDE.md §3·§7)
@@ -38,7 +39,7 @@ function writeMeta(dir: string, meta: unknown) {
 export function videoSeconds(dir: string): number {
   const narr = path.join(dir, "audio", "narration.json");
   const meta = readMeta(dir);
-  if (meta.look?.voice !== false && fs.existsSync(narr)) {
+  if (voiceOn(meta) && fs.existsSync(narr)) {
     return JSON.parse(fs.readFileSync(narr, "utf8")).totalSeconds + 0.6;
   }
   const sb = path.join(dir, "03_storyboard.json");
@@ -225,6 +226,8 @@ export async function pickMusic(dir: string, no: number) {
 export async function composeMusic(dir: string, mood: string, autoYes: boolean) {
   const meta = readMeta(dir);
   const preset: string = meta.look?.preset ?? "vlog";
+  const t = projectTemplate(meta);
+  const moodLine = t ? `Style: ${t.audio.bgm.style}; overall look: ${t.visuals.color}.` : (STYLE_MOOD[preset] ?? STYLE_MOOD.vlog);
   const seconds = Math.min(600, Math.max(10, Math.ceil(videoSeconds(dir) + 2)));
   const credits = Math.ceil((seconds / 60) * CREDITS_PER_MINUTE);
 
@@ -237,7 +240,7 @@ export async function composeMusic(dir: string, mood: string, autoYes: boolean) 
   const left = sub.character_limit - sub.character_count;
   const prompt = [
     "Instrumental background music for a Korean short-form video (YouTube Shorts / Instagram Reels), no vocals.",
-    STYLE_MOOD[preset] ?? STYLE_MOOD.vlog,
+    moodLine,
     mood ? `Mood requested: ${mood}.` : "",
     "Keep it unobtrusive so narration and subtitles stay clear; consistent energy, clean ending.",
   ]
@@ -245,7 +248,7 @@ export async function composeMusic(dir: string, mood: string, autoYes: boolean) 
     .join(" ");
 
   console.log(`🎼 ElevenLabs로 ${seconds}초짜리 배경음악을 새로 만듭니다.`);
-  console.log(`   분위기: ${STYLE_MOOD[preset] ?? STYLE_MOOD.vlog}${mood ? ` + "${mood}"` : ""}`);
+  console.log(`   분위기: ${moodLine}${mood ? ` + "${mood}"` : ""}`);
   console.log(`   예상 사용: 약 ${credits.toLocaleString()} 크레딧 (남은 크레딧 ${left.toLocaleString()} · 요금제 ${sub.tier})`);
   console.log("   정확한 차감량은 요금제마다 조금 다를 수 있습니다.");
   if (credits > left) throw new Error("남은 크레딧이 부족합니다.");

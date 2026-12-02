@@ -10,7 +10,7 @@ import { analyzeReference } from "./rea.js";
 import { STYLE_QUERY, composeMusic, installBgm, listenMusic, pickMusic, searchMusic } from "./music.js";
 import { generateScript, measure, pickVersion } from "./script.js";
 import { generateStoryboard } from "./storyboard.js";
-import { BUILTIN_IDS, describeTemplate, listTemplates, loadTemplate, parseTemplate, saveTemplate, templateFile } from "./template.js";
+import { BUILTIN_IDS, describeTemplate, listTemplates, loadTemplate, parseTemplate, projectTemplate, saveTemplate, templateFile } from "./template.js";
 import { makeTemplate } from "./template-make.js";
 import { makeUploadPackage } from "./upload.js";
 import { listVoices, listen, narrate, previewVoice, setProjectVoice } from "./voice.js";
@@ -91,11 +91,11 @@ async function main() {
       const [name, ...nums] = rest;
       if (!name) throw new Error('예: npm run broll -- "육아템 추천"');
       const dir = findProject(name);
-      console.log("🎞  무료 스톡 영상을 모으는 중… (무료, 비용 없음)");
-      const { picks, missing, total, provider } = await collectBroll(
-        dir,
-        nums.map(Number).filter(Boolean),
-      );
+      console.log("🎞  무료 스톡 영상을 모으는 중… (영상은 무료 · 장면 맞는지 AI 확인은 유료, 건너뛰려면 --no-ai)");
+      const { picks, missing, mismatched, checked, total, provider } = await collectBroll(dir, nums.map(Number).filter(Boolean), {
+        ai: !noAi,
+        autoYes,
+      });
       const low = picks.filter((p) => p.lowRes).map((p) => p.cut);
       console.log(`\n✅ B-roll 영상 ${picks.length}/${total}개를 모았습니다. (출처: ${provider})`);
       if (low.length) {
@@ -103,6 +103,13 @@ async function main() {
       }
       if (missing.length) {
         console.log(`   ⚠️ 못 찾은 컷: ${missing.join(", ")} — 스토리보드 검색어를 바꾸거나 나중에 직접 넣을 수 있습니다.`);
+      }
+      if (checked) {
+        console.log(
+          mismatched.length
+            ? `   ⚠️ AI가 장면 설명과 안 맞는다고 본 컷: ${mismatched.join(", ")} — 스토리보드에서 그 컷의 검색어를 바꾼 뒤 npm run broll -- "${name}" ${mismatched.join(" ")}`
+            : "   🧐 AI 확인: 모든 컷이 장면 설명과 맞습니다.",
+        );
       }
       console.log(`   폴더: ${path.join(dir, "assets", "broll")}`);
       console.log(`   출처 기록: ${path.join(dir, "credits.md")}`);
@@ -187,6 +194,10 @@ async function main() {
       const file = path.join(findProject(name), "project.json");
       const meta = JSON.parse(fs.readFileSync(file, "utf8"));
       meta.look = { ...(meta.look ?? {}), preset };
+      if (meta.template) {
+        console.log(`   (템플릿 "${meta.template}" 적용을 해제하고 기본 스타일로 돌아갑니다)`);
+        delete meta.template;
+      }
       fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
       console.log(`✅ 영상 스타일을 "${preset}"(으)로 정했습니다. 다시 만들기: npm run render -- "${name}"`);
       return;
@@ -230,8 +241,9 @@ async function main() {
       const [name, q] = rest;
       if (!name) throw new Error('예: npm run music -- "육아템 추천"');
       const dir = findProject(name);
-      const preset: string = JSON.parse(fs.readFileSync(path.join(dir, "project.json"), "utf8")).look?.preset ?? "vlog";
-      const query = (q ?? "").trim() || STYLE_QUERY[preset] || "acoustic";
+      const pmeta = JSON.parse(fs.readFileSync(path.join(dir, "project.json"), "utf8"));
+      const preset: string = pmeta.look?.preset ?? "vlog";
+      const query = (q ?? "").trim() || projectTemplate(pmeta)?.audio.bgm.style || STYLE_QUERY[preset] || "acoustic";
       console.log(`🔎 Freesound에서 CC0(완전 무료) 음악 검색: "${query}" (무료)`);
       const list = await searchMusic(dir, query);
       if (!list.length) {
@@ -344,6 +356,36 @@ async function main() {
       const t = id.endsWith(".json") && fs.existsSync(asFile) ? parseTemplate(JSON.parse(fs.readFileSync(asFile, "utf8")), path.basename(asFile)) : loadTemplate(id.trim());
       console.log(describeTemplate(t));
       console.log("\n   ✅ 형식 검사 통과");
+      return;
+    }
+    case "use-template": {
+      // npm run use-template -- "프로젝트 이름" "템플릿 이름"   → 이 프로젝트에 템플릿 적용
+      // npm run use-template -- "프로젝트 이름" 해제            → 템플릿 없이(기본 방식)
+      const [name, tid] = rest;
+      if (!name || !tid) throw new Error('예: npm run use-template -- "육아템 추천" punchy   (템플릿 목록: npm run templates)');
+      const dir = findProject(name);
+      const file = path.join(dir, "project.json");
+      const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (tid.trim() === "해제") {
+        delete meta.template;
+        fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
+        console.log("✅ 템플릿 적용을 해제했습니다.");
+        return;
+      }
+      const t = loadTemplate(tid.trim());
+      meta.template = t.id;
+      if (meta.look) delete meta.look.preset; // 화면 모양은 템플릿이 정한다
+      fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
+      console.log(`✅ "${path.basename(dir)}" 프로젝트에 템플릿을 적용했습니다.\n`);
+      console.log(describeTemplate(t));
+      const has = (f: string) => fs.existsSync(path.join(dir, f));
+      console.log("\n   이제부터 따르는 단계:");
+      console.log(`   - ② 스크립트: 구성·길이·말투 규칙${has("02_script.json") ? " (이미 만든 스크립트는 그대로. 템플릿대로 다시 쓰려면 npm run script)" : ""}`);
+      console.log(`   - ③ 스토리보드: 컷 길이·장면 비율${has("03_storyboard.json") ? " (다시 만들려면 npm run storyboard)" : ""}`);
+      console.log("   - 음악 검색어·작곡 분위기, 자막 모양·위치, 목소리 사용 여부, 렌더");
+      if (meta.look?.voice !== undefined && (meta.look.voice !== false) !== (t.speech.mode === "voice")) {
+        console.log(`   ⚠️ 이 프로젝트는 목소리를 직접 ${meta.look.voice === false ? "껐" : "켰"}습니다. 템플릿(${t.speech.mode === "voice" ? "목소리 있음" : "목소리 없음"})보다 직접 정한 것이 우선합니다.`);
+      }
       return;
     }
     case "template-make": {

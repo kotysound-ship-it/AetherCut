@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { askStructured } from "./claude.js";
+import { projectTemplate, scriptGuide } from "./template.js";
 
 // AI가 돌려줄 스크립트 형식(JSON). 화면·스토리보드에 바로 채울 수 있게 구조로 받는다(§11).
 const Line = z.object({
@@ -58,9 +59,11 @@ export async function generateScript(
 ): Promise<SavedScript | null> {
   const meta = JSON.parse(fs.readFileSync(path.join(projectDir, "project.json"), "utf8"));
   const notes = researchNotes(projectDir);
+  const t = projectTemplate(meta);
   const userText = [
     `소재: ${meta.name}`,
     request ? `추가 요청: ${request}` : "",
+    t ? `\n${scriptGuide(t)}` : "",
     notes ? `\n<소재 조사 메모>\n${notes}\n</소재 조사 메모>` : "",
   ]
     .filter(Boolean)

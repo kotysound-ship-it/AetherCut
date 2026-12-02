@@ -4,12 +4,14 @@ import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import type { ShortCut, ShortLine, ShortProps, Title } from "../remotion/Short.js";
 import { PRESETS, shortDefaults } from "../remotion/Short.js";
+import type { Style } from "../remotion/styles.js";
 import type { TestCardProps } from "../remotion/TestCard.js";
 import { getBrowserExecutable } from "./browser.js";
 import { ENGINE_DIR } from "./paths.js";
 import { normalizeBgm, prepareBroll } from "./prep.js";
 import type { SavedScript } from "./script.js";
 import { wrapSubtitle, type Storyboard } from "./storyboard.js";
+import { projectTemplate, styleOf, voiceOn } from "./template.js";
 import { writeTestTone } from "./tone.js";
 import type { Narration } from "./voice.js";
 
@@ -87,6 +89,8 @@ export type RenderOptions = {
   emoji: string[];
   bgm: string | null; // 프로젝트 폴더 기준 배경음악 파일
   voice: boolean; // false = 자막 + 배경음악만
+  style?: Style; // 템플릿에서 온 화면 모양(있으면 preset 대신)
+  bgmUnderVoice?: number; // 목소리가 있을 때 음악 크기(기본 0.2)
 };
 
 /** 문장들 + 스토리보드 + 손질한 B-roll → 완성 영상 설계도의 입력값. 컷 시간은 문장 길이를 나눠 갖는다. */
@@ -96,7 +100,7 @@ export function buildShortProps(
   broll: Map<number, string>,
   opts: RenderOptions,
 ): ShortProps {
-  const style = PRESETS[opts.preset];
+  const style = opts.style ?? PRESETS[opts.preset];
   if (!style) throw new Error(`스타일 이름은 ${Object.keys(PRESETS).join(", ")} 중 하나로 적어 주세요.`);
   const lines: ShortLine[] = [];
   const cuts: ShortCut[] = [];
@@ -125,7 +129,7 @@ export function buildShortProps(
     t += span;
   });
   // 곡 크기를 -16 LUFS로 맞춘 뒤(prep.ts normalizeBgm) 목소리가 있으면 약 -14dB 낮게 깐다.
-  const bgm = opts.bgm ? { src: opts.bgm, volume: opts.voice ? 0.2 : 1 } : null;
+  const bgm = opts.bgm ? { src: opts.bgm, volume: opts.voice ? (opts.bgmUnderVoice ?? 0.2) : 1 } : null;
   return { ...shortDefaults, totalSeconds: r(t), cuts, lines, title: opts.title?.main ? opts.title : null, bgm, style };
 }
 
@@ -145,7 +149,8 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
     return JSON.parse(fs.readFileSync(f, "utf8")) as T;
   };
   const meta = JSON.parse(fs.readFileSync(path.join(projectDir, "project.json"), "utf8"));
-  const voice = meta.look?.voice !== false;
+  const voice = voiceOn(meta);
+  const t = projectTemplate(meta);
   const board = read<Storyboard>("03_storyboard.json", "아직 스토리보드가 없습니다. npm run storyboard 를 먼저 실행해 주세요.");
   const script = read<SavedScript>("02_script.json", "아직 스크립트가 없습니다.");
   if (!script.selected) throw new Error("스크립트 버전을 아직 고르지 않았습니다. npm run pick 으로 골라 주세요.");
@@ -166,7 +171,8 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
 
   const props = buildShortProps(board, beats, new Map(), {
     preset: meta.look?.preset ?? "vlog",
-    title: meta.title ?? null,
+    ...(t ? { style: styleOf(t), bgmUnderVoice: t.audio.bgm.volumeUnderVoice } : {}),
+    title: t && !t.title.use ? null : (meta.title ?? null),
     emoji: chosen.lines.map((l) => (l as { emoji?: string }).emoji ?? ""),
     bgm,
     voice,

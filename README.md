@@ -13,6 +13,7 @@ npm run rea -- "프로젝트 이름"                 # 우리가 만든 완성 �
 npm run templates                              # 템플릿 목록(기본: vlog · minimal · punchy)
 npm run template -- punchy                     # 템플릿 내용 요약 + 형식 검사 (파일.json 도 가능)
 npm run template-make -- "레퍼런스 분석 이름" ["템플릿 이름"]   # 분석 결과로 템플릿 만들기(글 규칙 다듬기 유료 약 34~57원, 무료로 하려면 --no-ai)
+npm run use-template -- "프로젝트 이름" "템플릿 이름"   # 프로젝트에 템플릿 적용(스크립트·스토리보드·자막·음악·렌더가 따름). 해제: 템플릿 이름 자리에 해제
 npm run research -- "자취 요리"           # ① 최근 30일 인기 숏츠로 후보 소재 5~10개 (YouTube 무료 + AI 비용 약 100원, 승인 후)
 npm run research -- "자취 요리" 60 "직접 촬영 쉬운 것 위주"   # ① 기간·추가 요청 지정
 npm run choose -- "자취 요리" 2           # ① 2번 후보로 새 프로젝트 만들기 (조사 내용이 스크립트에 반영됨)
@@ -21,7 +22,7 @@ npm run test-render -- "소재 이름"        # 1080×1920 테스트 영상 만�
 npm run script -- "소재 이름"             # ② 스크립트 3개 버전 만들기 (Claude API, 유료 — 실행 전 예상 비용 확인)
 npm run pick -- "소재 이름" 2             # ② 마음에 드는 버전 고르기
 npm run storyboard -- "소재 이름"         # ③ 컷 단위 스토리보드 만들기 (Claude API, 유료 — 실행 전 예상 비용 확인)
-npm run broll -- "소재 이름"              # ④ 컷별 무료 스톡 영상(Pixabay) 모으기 (무료)
+npm run broll -- "소재 이름"              # ④ 컷별 무료 스톡 영상(Pixabay) 모으기 (영상 무료 · 장면 맞는지 AI 확인 약 66~88원, 건너뛰려면 --no-ai)
 npm run broll -- "소재 이름" 3 7          # ④ 3번·7번 컷 영상만 다른 것으로 바꾸기
 npm run voices                            # ④ AI 목소리 목록 (npm run voices -- 3 → 3번 미리 듣기)
 npm run voice -- "소재 이름" 3 1.1        # ④ 3번 목소리로 정하기 (끝 숫자는 말 빠르기, 생략 가능)
