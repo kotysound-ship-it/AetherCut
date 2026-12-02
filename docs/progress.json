@@ -20,6 +20,7 @@
   {"id": "3-1", "phase": 3, "phase_name": "템플릿", "title": "템플릿 형식 설계 (template-schema.md)", "status": "예정", "note": "구조·컷 규칙·자막 스타일·오디오 규칙", "date": ""},
   {"id": "3-2", "phase": 3, "phase_name": "템플릿", "title": "템플릿 저장·라이브러리", "status": "예정", "note": "", "date": ""},
   {"id": "3-3", "phase": 3, "phase_name": "템플릿", "title": "새 영상에 템플릿 적용", "status": "예정", "note": "", "date": ""},
+  {"id": "4-0", "phase": 4, "phase_name": "앱 화면 + AI 어시스턴트", "title": "UI 스타일 정하기 (레퍼런스 제안 → 사용자 선택)", "status": "예정", "note": "쉽게 쓸 수 있고 영상 제작 앱 목적에 맞는 레퍼런스 몇 개를 Claude가 먼저 제안", "date": ""},
   {"id": "4-1", "phase": 4, "phase_name": "앱 화면 + AI 어시스턴트", "title": "Mac 앱 틀 (Electron)", "status": "예정", "note": "", "date": ""},
   {"id": "4-2", "phase": 4, "phase_name": "앱 화면 + AI 어시스턴트", "title": "단계별 화면 7개", "status": "예정", "note": "소재 → 레퍼런스 → 스크립트 → 스토리보드 → 소스·음성 → 편집 → 업로드", "date": ""},
   {"id": "4-3", "phase": 4, "phase_name": "앱 화면 + AI 어시스턴트", "title": "설정 (키체인 API 키·월 사용 한도·기본 규격)", "status": "예정", "note": "", "date": ""},
