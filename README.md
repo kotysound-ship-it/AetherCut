@@ -19,6 +19,7 @@ npm run voice -- "소재 이름" 3 1.1        # ④ 3번 목소리로 정하기 
 npm run narrate -- "소재 이름"            # ④ 문장별 나레이션 만들기 + 스토리보드 시간 맞추기 (ElevenLabs 글자 수 차감)
 npm run narrate -- "소재 이름" 3          # ④ 3번 문장만 다시 만들기
 npm run listen -- "소재 이름" [번호]      # ④ 나레이션 듣기
+npm run render -- "소재 이름"             # ⑤ 완성 영상 만들기 → output/final.mp4 (무료, 내 Mac에서 처리)
 ```
 
 스크립트 기능을 쓰려면 `AetherCut/.env` 파일에 `ANTHROPIC_API_KEY=본인 키`를 적어야 합니다(`.env.example` 참고).

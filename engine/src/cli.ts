@@ -1,7 +1,7 @@
 import path from "node:path";
 import { collectBroll } from "./broll.js";
 import { createProject, findProject } from "./project.js";
-import { renderTestVideo } from "./render.js";
+import { renderFinal, renderTestVideo } from "./render.js";
 import { generateScript, measure, pickVersion } from "./script.js";
 import { generateStoryboard } from "./storyboard.js";
 import { listVoices, listen, narrate, previewVoice, setProjectVoice } from "./voice.js";
@@ -153,9 +153,18 @@ async function main() {
       await listen(findProject(name), num ? Number(num) : undefined);
       return;
     }
+    case "render": {
+      const name = rest.join(" ").trim();
+      if (!name) throw new Error('예: npm run render -- "육아템 추천"');
+      const { out, props } = await renderFinal(findProject(name));
+      console.log(`\n✅ 완성 영상을 만들었습니다. (${props.totalSeconds.toFixed(1)}초 · 컷 ${props.cuts.length}개)`);
+      console.log(`   위치: ${out}`);
+      console.log(`   바로 보기: open "${out}"`);
+      return;
+    }
     default:
       console.log(
-        "사용할 수 있는 명령: new, test-render, script, pick, storyboard, broll, voices, voice, narrate, listen",
+        "사용할 수 있는 명령: new, test-render, script, pick, storyboard, broll, voices, voice, narrate, listen, render",
       );
       process.exitCode = 1;
   }
