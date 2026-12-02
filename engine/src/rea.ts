@@ -5,12 +5,14 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { WORKSPACE_DIR } from "./paths.js";
 import { cleanName } from "./project.js";
+import { readCaptions, type Captions } from "./ocr.js";
 import { transcribe, type SttWord } from "./stt.js";
 
 // 레퍼런스 역분석(REA, CLAUDE.md §12)
 // 2-1 영상 넣기: 사용자가 가진 영상 파일을 분석용 폴더로 복사하고, 분석이 끝나면 원본 사본을 지운다.
 // 2-2 컷 경계 감지: 모든 프레임을 작은 화면(48×85)으로 줄여 앞 프레임과의 차이로 하드컷을 찾는다.
 // 2-3 음성 인식: Mac 내장 음성 인식으로 말한 내용과 단어별 시각을 뽑아 말 빠르기·쉬는 간격을 잰다.
+// 2-4 화면 자막 글자 인식: Mac 내장 글자 인식으로 0.25초마다 화면 글자를 읽어 자막 단위로 묶는다.
 const run = promisify(execFile);
 const require = createRequire(import.meta.url);
 export const REFERENCES_DIR = path.join(WORKSPACE_DIR, "references");
@@ -260,6 +262,28 @@ export function speechStats(words: SttWord[], duration: number, pauses: { start:
   };
 }
 
+/**
+ * Mac 음성 인식은 쉰 시간을 다음 단어에 붙여서 준다(쉼 뒤 첫 단어가 실제보다 일찍 시작하는 것처럼 나옴).
+ * 소리 크기로 찾은 쉼이 단어 안에 들어 있으면, 앞 단어는 쉼 시작에서 끝내고 그 단어는 쉼이 끝난 뒤 시작하게 고친다.
+ */
+export function fixWordTimes(words: SttWord[], pauses: { start: number; duration: number }[]) {
+  for (const p of pauses) {
+    const pe = round(p.start + p.duration);
+    const i = words.findIndex((w) => p.start >= w.start - 0.1 && p.start < w.end && pe < w.end);
+    if (i < 0) continue;
+    const w = words[i]!;
+    if (p.start <= w.start + 0.1) {
+      w.start = pe; // 쉼이 단어 앞쪽에 있음 → 쉼 뒤에 시작
+      const prev = words[i - 1];
+      if (prev && prev.end > p.start) prev.end = round(p.start);
+    } else {
+      w.end = round(p.start); // 쉼이 단어 뒤쪽에 있음 → 쉼 앞에서 끝
+      const next = words[i + 1];
+      if (next && next.start < pe) next.start = pe;
+    }
+  }
+}
+
 export async function analyzeSpeech(file: string, info: SourceInfo, workDir: string): Promise<Speech | null> {
   if (!info.hasAudio) return null;
   const wav = path.join(workDir, "audio.wav");
@@ -268,6 +292,7 @@ export async function analyzeSpeech(file: string, info: SourceInfo, workDir: str
   const words = r.segments.flatMap((s) => s.words).map((w) => ({ ...w, start: round(w.start), end: round(w.end), conf: w.conf == null ? null : round(w.conf) }));
   const { db, hop } = loudnessTrack(wav);
   const { pauses, reliable } = words.length ? findPauses(db, hop, words[0]!.start, words[words.length - 1]!.end) : { pauses: [], reliable: false };
+  fixWordTimes(words, pauses);
   return {
     locale: r.locale,
     words,
@@ -294,6 +319,7 @@ export type Analysis = {
   cuts: Cut[];
   stats: ReturnType<typeof cutStats>;
   speech: Speech | null; // null = 소리가 없는 영상
+  captions: Captions;
 };
 
 export async function analyzeReference(input: string, name?: string, keepSource = false) {
@@ -311,6 +337,7 @@ export async function analyzeReference(input: string, name?: string, keepSource 
   try {
     const { info, cuts, stats } = await analyzeCuts(copy);
     const speech = await analyzeSpeech(copy, info, work);
+    const captions = await readCaptions(copy, info.duration, speech?.stats ? speech.words : null);
     const analysis: Analysis = {
       name: refName,
       createdAt: new Date().toISOString(),
@@ -319,6 +346,7 @@ export async function analyzeReference(input: string, name?: string, keepSource 
       cuts,
       stats,
       speech,
+      captions,
     };
     fs.writeFileSync(path.join(dir, "analysis.json"), JSON.stringify(analysis, null, 2) + "\n");
     fs.writeFileSync(path.join(dir, "outline.md"), renderOutline(analysis));
@@ -356,6 +384,7 @@ export function renderOutline(a: Analysis): string {
     "> 하드컷(장면이 한 번에 바뀌는 것) 기준입니다. 천천히 겹치는 전환(디졸브)은 하나의 컷으로 잡힐 수 있습니다.",
     "",
     ...speechSection(a),
+    ...captionSection(a),
   ].join("\n");
 }
 
@@ -378,5 +407,41 @@ function speechSection(a: Analysis): string[] {
     lines.push(`- 인식 확신도: ${Math.round(t.confidence * 100)}%${t.confidence < 0.6 ? " (낮음: 배경음이 크거나 말이 겹쳐 받아쓰기가 부정확할 수 있습니다)" : ""}`);
   }
   lines.push("", "### 받아쓰기", "", a.speech.text, "", "> Mac에 들어 있는 음성 인식으로 받아썼습니다(인터넷으로 보내지 않음). 고유명사·숫자는 틀릴 수 있습니다.", "");
+  return lines;
+}
+
+function captionSection(a: Analysis): string[] {
+  const head = ["## 화면 자막(영상에 박힌 글자)", ""];
+  const c = a.captions;
+  if ("unsupported" in c) return [...head, `- ${c.unsupported}`, ""];
+  const t = c.stats;
+  if (!t) return [...head, "- 화면에 박힌 글자를 찾지 못했습니다.", ""];
+  const px = Math.round(t.lineHeight * a.source.height);
+  const lines = [
+    ...head,
+    a.speech?.stats
+      ? `- 자막 ${t.count}개 (말 자막 ${t.speechCaptions}개 · 제목·강조 문구 ${t.phrases}개) · 1분당 ${t.perMinute}개`
+      : `- 자막 ${t.count}개 · 1분당 ${t.perMinute}개 (말소리가 없어 말 자막/문구는 나누지 않았습니다)`,
+    `- 한 자막이 떠 있는 시간: 평균 ${t.averageSeconds}초 · 가운데값 ${t.medianSeconds}초`,
+    `- 영상 중 글자가 떠 있는 비율: ${Math.round(t.coverage * 100)}%`,
+    `- 줄 수: 평균 ${t.averageLines}줄 · 한 줄 글자 수: 평균 ${t.averageCharsPerLine}자, 가장 많게 ${t.maxCharsPerLine}자 (띄어쓰기 제외)`,
+    `- 위치: 주로 화면 **${t.mainPosition}** (자막 가운데가 화면 위에서 ${Math.round(t.mainCenterY * 100)}% 지점)`,
+    `- 글자 크기: 한 줄 높이가 화면 높이의 약 ${(t.lineHeight * 100).toFixed(1)}% (${a.source.height}px 화면에서 약 ${px}px)`,
+  ];
+  if (t.offset != null) {
+    const o = t.offset;
+    lines.push(`- 말과 자막 타이밍: 자막이 말보다 ${Math.abs(o) < 0.15 ? "거의 동시에" : `${Math.abs(o).toFixed(2)}초 ${o < 0 ? "먼저" : "늦게"}`} 뜹니다 (0.25초 단위로 재서 ±0.25초 오차)`);
+  }
+  lines.push(
+    "",
+    "| 시작 | 길이 | 위치 | 종류 | 글 |",
+    "|---|---|---|---|---|",
+    ...c.items.map(
+      (x) => `| ${x.start.toFixed(2)}초 | ${(x.end - x.start).toFixed(2)}초 | ${x.position} | ${x.kind ?? "-"} | ${x.text.replace(/\|/g, "/").replace(/\n/g, " ⏎ ")} |`,
+    ),
+    "",
+    "> Mac에 들어 있는 글자 인식으로 읽었습니다(인터넷으로 보내지 않음). 꾸민 글꼴·작은 글씨는 틀리거나 빠질 수 있습니다. ⏎ 는 줄바꿈입니다.",
+    "",
+  );
   return lines;
 }

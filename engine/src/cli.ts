@@ -293,7 +293,7 @@ async function main() {
         refName ||= `${path.basename(proj!).replace(/^\d{4}-\d{2}-\d{2}_/, "")} 분석`;
         console.log(`   프로젝트 "${path.basename(proj!)}"의 완성 영상을 분석합니다.`);
       }
-      console.log("🎬 레퍼런스 영상을 분석하는 중… (컷 나누기 + 받아쓰기, 1분짜리 영상 기준 20~60초)");
+      console.log("🎬 레퍼런스 영상을 분석하는 중… (컷 나누기 + 받아쓰기 + 화면 자막 읽기, 1분짜리 영상 기준 30초~1분 반)");
       const { dir, analysis } = await analyzeReference(input, refName);
       const s = analysis.stats;
       console.log(`\n✅ 분석했습니다: ${analysis.source.duration.toFixed(1)}초 · 컷 ${s.count}개 · 평균 ${s.average}초 · 1분당 ${s.perMinute}번`);
@@ -304,6 +304,13 @@ async function main() {
       else {
         const t = sp.stats;
         console.log(`   말: ${t.firstWordAt}초에 시작 · 1초에 ${t.syllablesPerSecond}글자 · 영상의 ${Math.round(t.coverage * 100)}% 동안 말함 · ${t.pausesMeasured ? `쉰 곳 ${t.pauses}번` : "쉰 곳은 배경음이 커서 못 잼"}`);
+      }
+      const cap = analysis.captions;
+      if ("unsupported" in cap) console.log(`   화면 자막: ${cap.unsupported}`);
+      else if (!cap.stats) console.log("   화면 자막: 화면에 박힌 글자를 찾지 못했습니다.");
+      else {
+        const t = cap.stats;
+        console.log(`   화면 자막: ${t.count}개 · 주로 화면 ${t.mainPosition} · 평균 ${t.averageLines}줄 · 한 줄 평균 ${t.averageCharsPerLine}자 · 평균 ${t.averageSeconds}초씩`);
       }
       console.log("   분석용으로 복사한 영상은 지웠습니다(원래 파일은 그대로).");
       const outline = path.join(dir, "outline.md");
