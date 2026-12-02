@@ -18,7 +18,7 @@ const USD_PER_1K_CHARS = 0.08; // 요금제 밖 추가 사용 기준 목록가(2
 const LINE_GAP = 0.15; // 문장 사이 쉬는 시간(초)
 const run = promisify(execFile);
 
-function apiKey(): string {
+export function apiKey(): string {
   if (fs.existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
   const key = process.env.ELEVENLABS_API_KEY?.trim();
   if (!key) {

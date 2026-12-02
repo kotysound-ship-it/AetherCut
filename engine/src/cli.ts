@@ -5,6 +5,7 @@ import { collectBroll } from "./broll.js";
 import { createProject, findProject } from "./project.js";
 import { renderFinal, renderTestVideo } from "./render.js";
 import { chooseCandidate, runResearch } from "./research.js";
+import { STYLE_QUERY, composeMusic, installBgm, listenMusic, pickMusic, searchMusic } from "./music.js";
 import { generateScript, measure, pickVersion } from "./script.js";
 import { generateStoryboard } from "./storyboard.js";
 import { makeUploadPackage } from "./upload.js";
@@ -213,15 +214,54 @@ async function main() {
       const dir = findProject(name);
       const from = path.resolve(src.replace(/^~(?=\/)/, process.env.HOME ?? "~"));
       if (!fs.existsSync(from)) throw new Error(`음악 파일을 찾지 못했습니다: ${from}`);
-      const ext = path.extname(from).slice(1).toLowerCase();
-      if (!["mp3", "m4a", "wav", "aac"].includes(ext)) throw new Error("mp3, m4a, wav, aac 파일만 넣을 수 있습니다.");
-      for (const e of ["mp3", "m4a", "wav", "aac"]) fs.rmSync(path.join(dir, "audio", `bgm.${e}`), { force: true });
-      fs.mkdirSync(path.join(dir, "audio"), { recursive: true });
-      fs.copyFileSync(from, path.join(dir, "audio", `bgm.${ext}`));
-      writeBgmCredits(dir, path.basename(from), license);
+      installBgm(dir, from, { source: "file", title: path.basename(from), credit: "", license });
       console.log(`✅ 배경음악을 넣었습니다: ${path.basename(from)}`);
       console.log(`   출처 기록: ${path.join(dir, "credits.md")}`);
       console.log(`   다시 만들기: npm run render -- "${name}"`);
+      return;
+    }
+    case "music": {
+      // npm run music -- "프로젝트 이름" ["검색어(영어가 결과 많음)"]
+      const [name, q] = rest;
+      if (!name) throw new Error('예: npm run music -- "육아템 추천"');
+      const dir = findProject(name);
+      const preset: string = JSON.parse(fs.readFileSync(path.join(dir, "project.json"), "utf8")).look?.preset ?? "vlog";
+      const query = (q ?? "").trim() || STYLE_QUERY[preset] || "acoustic";
+      console.log(`🔎 Freesound에서 CC0(완전 무료) 음악 검색: "${query}" (무료)`);
+      const list = await searchMusic(dir, query);
+      if (!list.length) {
+        console.log("   찾은 음악이 없습니다. 다른 검색어로 해 보세요. 예: npm run music -- \"" + name + "\" \"piano calm\"");
+        return;
+      }
+      for (const c of list) console.log(`[${c.no}] ${c.name} · ${c.duration}초 · ${c.username} · ${c.tags.join(", ")}`);
+      console.log(`\n   미리 듣기(앞 20초): npm run music-listen -- "${name}" 번호`);
+      console.log(`   고르기:            npm run music-pick -- "${name}" 번호`);
+      console.log(`   마음에 드는 게 없으면 AI 작곡(유료 요금제): npm run music-make -- "${name}" "분위기(선택)"`);
+      return;
+    }
+    case "music-listen": {
+      const [name, num] = rest;
+      if (!name || !num) throw new Error('예: npm run music-listen -- "육아템 추천" 2');
+      await listenMusic(findProject(name), Number(num));
+      return;
+    }
+    case "music-pick": {
+      const [name, num] = rest;
+      if (!name || !num) throw new Error('예: npm run music-pick -- "육아템 추천" 2');
+      const dir = findProject(name);
+      const c = await pickMusic(dir, Number(num));
+      console.log(`✅ ${num}번 "${c.name}"을 배경음악으로 넣었습니다. (CC0 · 출처는 credits.md에 기록)`);
+      console.log(`   영상에 반영: npm run render -- "${name}"`);
+      return;
+    }
+    case "music-make": {
+      const [name, mood = ""] = rest;
+      if (!name) throw new Error('예: npm run music-make -- "육아템 추천" "따뜻하고 귀여운"');
+      const dir = findProject(name);
+      const r = await composeMusic(dir, mood.trim(), autoYes);
+      if (!r) return;
+      console.log(`✅ ${r.seconds}초짜리 배경음악을 만들어 넣었습니다: ${r.title}`);
+      console.log(`   영상에 반영: npm run render -- "${name}"`);
       return;
     }
     case "research": {
@@ -287,23 +327,6 @@ async function main() {
   }
 }
 
-function writeBgmCredits(dir: string, file: string, license: string) {
-  const f = path.join(dir, "credits.md");
-  const cur = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "# 출처 기록 (credits)\n";
-  const block = [
-    "<!-- bgm:begin -->",
-    "## 배경음악",
-    "",
-    "| 파일 | 원래 파일 이름 | 출처·라이선스 |",
-    "|---|---|---|",
-    `| audio/bgm.* | ${file} | ${license} |`,
-    "<!-- bgm:end -->",
-  ].join("\n");
-  const next = cur.includes("<!-- bgm:begin -->")
-    ? cur.replace(/<!-- bgm:begin -->[\s\S]*?<!-- bgm:end -->/, block)
-    : `${cur.trimEnd()}\n\n${block}\n`;
-  fs.writeFileSync(f, next);
-}
 
 main().catch((err: unknown) => {
   console.error("❌ 오류가 났습니다. 아래 메시지를 그대로 복사해 Claude에게 보내 주세요.");

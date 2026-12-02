@@ -122,6 +122,7 @@ export async function makeUploadPackage(projectDir: string, request: string, aut
   }
   const coverImage = await exportCover(projectDir, Boolean(meta.title?.main));
   const credits = creditLines(projectDir);
+  if (meta.bgm?.credit && fs.existsSync(path.join(projectDir, "audio"))) credits.push(`음악: ${meta.bgm.credit}`);
   const tags = [...new Set(result.hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`).replace(/\s+/g, "")))];
 
   const saved = { createdAt: new Date().toISOString(), request, voiceUsed, tier, coverImage, credits, ...result, hashtags: tags };

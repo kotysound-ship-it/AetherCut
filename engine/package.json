@@ -23,6 +23,10 @@
     "voice-off": "tsx src/cli.ts voice-off",
     "voice-on": "tsx src/cli.ts voice-on",
     "bgm": "tsx src/cli.ts bgm",
+    "music": "tsx src/cli.ts music",
+    "music-listen": "tsx src/cli.ts music-listen",
+    "music-pick": "tsx src/cli.ts music-pick",
+    "music-make": "tsx src/cli.ts music-make",
     "upload": "tsx src/cli.ts upload"
   },
   "dependencies": {

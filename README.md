@@ -25,7 +25,11 @@ npm run listen -- "소재 이름" [번호]      # ④ 나레이션 듣기
 npm run title -- "소재 이름" "큰 제목👶" "보조 문구" "Vlog"   # ⑤ 첫 화면 제목 (장식 글자는 선택, 빈 제목 "" 이면 끄기)
 npm run look -- "소재 이름" vlog          # ⑤ 영상 스타일: vlog(둥근 자막, 기본) / minimal(감성 브이로그) / punchy(정보형·큰 숫자)
 npm run voice-off -- "소재 이름"          # ⑤ 목소리 없이 자막 + 배경음악 (다시 켜기: voice-on)
-npm run bgm -- "소재 이름" "음악 파일" "출처·라이선스"   # ⑤ 배경음악 넣기 (상업 사용 가능한 음악만)
+npm run music -- "소재 이름" ["검색어"]     # ④ 배경음악 찾기: Freesound CC0(완전 무료) 음악 10개 (무료)
+npm run music-listen -- "소재 이름" 2      # ④ 2번 음악 앞 20초 듣기
+npm run music-pick -- "소재 이름" 2        # ④ 2번 음악을 배경음악으로 넣기 (출처는 credits.md에 자동 기록)
+npm run music-make -- "소재 이름" "따뜻하고 귀여운"   # ④ AI 작곡(ElevenLabs Starter 이상, 30초당 약 450크레딧, 승인 후)
+npm run bgm -- "소재 이름" "음악 파일" "출처·라이선스"   # ⑤ 내 음악 파일 넣기 (상업 사용 가능한 음악만)
 npm run render -- "소재 이름"             # ⑤ 완성 영상 만들기 → output/final.mp4 (무료, 내 Mac에서 처리)
 npm run upload -- "소재 이름"             # ⑥ 업로드 패키지: 제목 3안·설명·해시태그·커버 → 06_upload.md (AI 비용 약 30~60원, 승인 후)
 ```
@@ -42,6 +46,13 @@ npm run upload -- "소재 이름"             # ⑥ 업로드 패키지: 제목 
 6. `AetherCut/.env` 맨 아래에 `YOUTUBE_API_KEY=키` 한 줄을 적고 저장합니다. 키는 대화창에 붙여넣지 마세요.
 
 하루 무료 한도 10,000단위 중 조사 1번에 약 200단위를 씁니다(하루 약 50번).
+
+### Freesound 키 만들기 (배경음악 찾기용, 무료)
+
+1. https://freesound.org 에서 회원 가입(무료)하고 로그인합니다.
+2. https://freesound.org/apiv2/apply 에 들어가 이름 `AetherCut`, 설명 `Background music search for my short videos`를 적고, 이용약관을 읽은 뒤 동의하면 체크하고 만듭니다.
+3. 표에 생긴 **Client secret/Api key** 값을 복사합니다.
+4. `AetherCut/.env` 맨 아래에 `FREESOUND_API_KEY=키` 한 줄을 적고 저장합니다. 키는 대화창에 붙여넣지 마세요.
 
 결과물은 `workspace/projects/날짜_소재-이름/output/test.mp4` 에 생깁니다.
 
