@@ -93,3 +93,17 @@ export const PRESETS: Record<string, Style> = {
     transitions: false,
   },
 };
+
+/**
+ * 읽기 쉬운 최소 기준(2026-12-03, 밝은 배경에서 미니멀 자막이 안 읽히던 문제).
+ * - 자막 글씨는 60px 이상. 커진 만큼 한 줄 글자 수를 줄여 화면 폭(약 980px) 안에 들어가게 한다.
+ * - 외곽선이 거의 없는 스타일은 Short.tsx 에서 얇은 외곽선 + 자막 뒤 은은한 어두운 띠를 더한다.
+ * 템플릿·기본 스타일 값은 그대로 두고 렌더할 때만 적용한다.
+ */
+export const MIN_SUB_SIZE = 60;
+export function readable(style: Style): Style {
+  const size = Math.max(style.sub.size, MIN_SUB_SIZE);
+  const fit = Math.floor(980 / (size * 0.95)); // 한글 한 글자 폭 ≈ 글씨 크기의 0.95배
+  return { ...style, maxChars: Math.min(style.maxChars, fit), sub: { ...style.sub, size } };
+}
+

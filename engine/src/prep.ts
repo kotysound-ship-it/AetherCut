@@ -34,8 +34,13 @@ export async function prepareBroll(projectDir: string, lengths: Map<number, numb
     const pick = picks.find((p) => p.cut === cut.index);
     if (!pick || !lengths.has(cut.index)) continue;
     // 길이가 바뀌면(목소리 다시 만들기 등) 다시 손질하도록 길이를 파일 이름에 넣는다.
-    const need = Math.min(pick.duration, (lengths.get(cut.index) ?? cut.end - cut.start) + 0.5);
-    const name = `cut-${String(cut.index).padStart(2, "0")}_${pick.provider}-${pick.sourceId}_${need.toFixed(2)}s.mp4`;
+    // 빈 옆 컷을 이어받아 원본보다 길어지면 원본을 반복 재생한다(render.ts fillEmptyCuts).
+    const need = (lengths.get(cut.index) ?? cut.end - cut.start) + 0.5;
+    const loop = need > pick.duration;
+    // 스톡 영상 앞부분은 페이드·인트로·빈 화면인 경우가 많고(예: 조립 애니메이션은 앞 6초가 빈 화면),
+    // 미리보기 그림도 대개 중간 장면이라, 여유가 있으면 원본의 가운데 구간을 쓴다.
+    const skip = loop ? 0 : Math.max(0, (pick.duration - need) / 2);
+    const name = `cut-${String(cut.index).padStart(2, "0")}_${pick.provider}-${pick.sourceId}_${need.toFixed(2)}s${skip ? `_from${skip.toFixed(1)}` : ""}.mp4`;
     const rel = path.join("assets", "broll-1080", name);
     const out = path.join(projectDir, rel);
     if (!fs.existsSync(out)) {
@@ -45,6 +50,8 @@ export async function prepareBroll(projectDir: string, lengths: Map<number, numb
         bin,
         [
           "-y", "-v", "error",
+          ...(loop ? ["-stream_loop", "-1"] : []),
+          ...(skip ? ["-ss", skip.toFixed(2)] : []),
           "-i", path.join(projectDir, pick.file),
           "-t", need.toFixed(2),
           "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920",

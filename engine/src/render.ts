@@ -4,8 +4,9 @@ import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import type { ShortCut, ShortLine, ShortProps, Title } from "../remotion/Short.js";
 import { PRESETS, shortDefaults } from "../remotion/Short.js";
-import type { Style } from "../remotion/styles.js";
+import { readable, type Style } from "../remotion/styles.js";
 import type { TestCardProps } from "../remotion/TestCard.js";
+import type { BrollPick } from "./broll.js";
 import { getBrowserExecutable } from "./browser.js";
 import { ENGINE_DIR } from "./paths.js";
 import { normalizeBgm, prepareBroll } from "./prep.js";
@@ -100,8 +101,9 @@ export function buildShortProps(
   broll: Map<number, string>,
   opts: RenderOptions,
 ): ShortProps {
-  const style = opts.style ?? PRESETS[opts.preset];
-  if (!style) throw new Error(`스타일 이름은 ${Object.keys(PRESETS).join(", ")} 중 하나로 적어 주세요.`);
+  const base = opts.style ?? PRESETS[opts.preset];
+  if (!base) throw new Error(`스타일 이름은 ${Object.keys(PRESETS).join(", ")} 중 하나로 적어 주세요.`);
+  const style = readable(base);
   const lines: ShortLine[] = [];
   const cuts: ShortCut[] = [];
   const r = (n: number) => Math.round(n * 1000) / 1000;
@@ -180,6 +182,7 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
 
   if (props.bgm) props.bgm.src = await normalizeBgm(projectDir, props.bgm.src, props.totalSeconds);
 
+  fillEmptyCuts(projectDir, props.cuts);
   console.log("1/3 배경 영상 손질하기 (처음 한 번만 오래 걸림)");
   const broll = await prepareBroll(projectDir, new Map(props.cuts.map((c) => [c.index, c.end - c.start])));
   for (const c of props.cuts) c.src = broll.get(c.index) ?? null;
@@ -191,4 +194,33 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
   await renderComposition(projectDir, "Short", props as unknown as Record<string, unknown>, out);
   console.log("3/3 완료");
   return { out, props, voice };
+}
+
+/**
+ * 배경 영상이 없는 컷(AI가 맞는 영상을 못 찾아 비워 둔 컷 등)은 검은 화면 대신
+ * 바로 앞 컷이 그 시간까지 이어지게 합니다(첫 컷이면 뒤 컷이 당겨짐). 이어 붙일 영상이 짧으면 반복 재생합니다.
+ */
+export function fillEmptyCuts(projectDir: string, cuts: ShortProps["cuts"]) {
+  const listFile = path.join(projectDir, "assets", "broll.json");
+  const picks: BrollPick[] = fs.existsSync(listFile) ? JSON.parse(fs.readFileSync(listFile, "utf8")) : [];
+  const clipLen = new Map(picks.map((p) => [p.cut, p.duration]));
+  const filled: number[] = [];
+  for (let i = 0; i < cuts.length; i++) {
+    const c = cuts[i]!;
+    if (clipLen.has(c.index)) continue;
+    const prev = cuts[i - 1];
+    const next = cuts[i + 1];
+    const prevOk = prev && clipLen.has(prev.index);
+    const nextOk = next && clipLen.has(next.index);
+    // 영상 길이가 충분한 쪽을 먼저 쓰고, 둘 다 짧으면 앞 컷(없으면 뒤 컷) 영상을 반복 재생해 채운다(prep.ts).
+    if (prevOk && clipLen.get(prev.index)! >= c.end - prev.start) prev.end = c.end;
+    else if (nextOk && clipLen.get(next.index)! >= next.end - c.start) next.start = c.start;
+    else if (prevOk) prev.end = c.end;
+    else if (nextOk) next.start = c.start;
+    else continue;
+    filled.push(c.index);
+    cuts.splice(i, 1);
+    i--;
+  }
+  if (filled.length) console.log(`   빈 컷 ${filled.join(", ")}: 옆 컷 영상이 이어서 나옵니다.`);
 }

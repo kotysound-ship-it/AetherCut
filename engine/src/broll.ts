@@ -230,6 +230,9 @@ const Check = z.object({
       cut: z.number().int(),
       choice: z.number().int().describe("맞는 후보 번호(1부터). 어느 것도 장면 설명과 맞지 않으면 0"),
       reason: z.string().describe("10~30자"),
+      retry_queries: z
+        .array(z.string())
+        .describe("choice 가 0일 때만: 다시 찾을 영어 검색어 2~3개(앞서 쓴 검색어와 다르게). 맞는 후보가 있으면 빈 배열"),
     }),
   ),
 });
@@ -244,18 +247,21 @@ async function thumbnail(url: string, out: string) {
   fs.rmSync(raw, { force: true });
 }
 
+export type Verdict = { choice: number; reason: string; retry: string[] };
+
 export async function aiCheck(
   projectDir: string,
-  cuts: { cut: Storyboard["cuts"][number]; options: Found[] }[],
+  cuts: { cut: Storyboard["cuts"][number]; options: Found[]; queries: string[] }[],
   autoYes: boolean,
-): Promise<Map<number, { choice: number; reason: string }> | null> {
+  round = 1,
+): Promise<Map<number, Verdict> | null> {
   const thumbDir = path.join(projectDir, "assets", ".thumbs");
   fs.mkdirSync(thumbDir, { recursive: true });
   const images: { label: string; file: string }[] = [];
   const lines: string[] = [];
   process.stdout.write("   후보 미리보기를 받는 중…");
-  for (const { cut, options } of cuts) {
-    lines.push(`컷 ${cut.index}: ${cut.visual} (검색어: ${cut.broll_en.join(", ")}) — 후보 ${options.length}개`);
+  for (const { cut, options, queries } of cuts) {
+    lines.push(`컷 ${cut.index}: ${cut.visual} (나레이션 ${cut.line}번 문장 · 이번 검색어: ${queries.join(", ")}) — 후보 ${options.length}개`);
     for (const [k, o] of options.entries()) {
       if (!o.c.thumb) continue;
       const file = path.join(thumbDir, `${o.c.provider}-${o.c.id}.jpg`);
@@ -273,12 +279,19 @@ export async function aiCheck(
     return null;
   }
   const result = await askStructured({
-    what: `배경 영상 맞는지 확인(컷 ${cuts.length}개 · 미리보기 ${images.length}장)`,
+    what:
+      round === 1
+        ? `배경 영상 맞는지 확인(컷 ${cuts.length}개 · 미리보기 ${images.length}장) — 안 맞는 컷은 다른 검색어로 최대 ${MAX_RETRY}번 더 찾고 그때마다 다시 묻습니다`
+        : `안 맞던 컷 다시 찾기 ${round - 1}/${MAX_RETRY}회차(컷 ${cuts.length}개 · 미리보기 ${images.length}장)`,
     system: `당신은 숏폼 영상 편집자입니다. 컷마다 '장면 설명'과 무료 스톡 영상 후보의 미리보기 그림을 보고,
 장면 설명(=나레이션 내용)과 가장 잘 맞는 후보 번호를 고릅니다.
-- 주제와 관계없는 장면(예: 엔진 설명에 풍경·새·벽지 그림)은 고르지 않습니다. 모두 안 맞으면 0.
-- 완벽히 같지 않아도 같은 주제·물건이 보이면 고릅니다.
-- 미리보기는 영상의 한 장면이라 조금 다를 수 있음을 감안합니다.`,
+- 기준: 나레이션을 들으며 이 장면을 본 시청자가 "말과 화면이 맞다"고 느끼는가. 어색하면 0.
+- 주제와 관계없는 장면(예: 엔진 설명에 풍경·꽃밭·도시 전경, 자동차 엔진 설명에 전기톱·시계)은 고르지 않습니다.
+- 완벽히 같지 않아도 같은 주제·물건이 화면에 분명히 보이면 고릅니다. 겉모습만 비슷한 다른 물건은 안 됩니다.
+- 미리보기는 영상의 한 장면이라 조금 다를 수 있음을 감안합니다.
+- 0을 고른 컷에는 retry_queries 에 다시 찾을 영어 검색어 2~3개를 줍니다. 무료 스톡 영상 사이트(Pixabay)에 실제로 많이 있을 법한
+  짧고 흔한 말(2~3단어)로, 앞서 쓴 검색어와 다르게 씁니다. 딱 맞는 장면이 드물면 같은 뜻을 전하는 비슷한 장면도 좋습니다
+  (예: "engine dyno" → "car mechanic engine", "motor test bench"). 맞는 후보가 있으면 빈 배열.`,
     userText: ["컷별 장면 설명:", ...lines, "", "cuts 에 컷마다 하나씩 답해 주세요."].join("\n"),
     schema: Check,
     images,
@@ -291,12 +304,17 @@ export async function aiCheck(
   });
   fs.rmSync(thumbDir, { recursive: true, force: true });
   if (!result) return null;
-  return new Map(result.cuts.map((c) => [c.cut, { choice: c.choice, reason: c.reason }]));
+  return new Map(result.cuts.map((c) => [c.cut, { choice: c.choice, reason: c.reason, retry: c.retry_queries }]));
 }
+
+const MAX_RETRY = 2; // 안 맞는 컷을 다른 검색어로 다시 찾는 최대 횟수
 
 /**
  * 스토리보드의 컷마다 B-roll 영상을 하나씩 찾아 내려받는다.
- * 1) 컷마다 후보 3개를 고른다(무료, 검색어 관련성 순) → 2) (선택) AI가 미리보기를 보고 고른다(유료, 승인 후) → 3) 내려받기.
+ * 1) 컷마다 후보 3개를 고른다(무료, 검색어 관련성 순) → 2) (선택) AI가 미리보기를 보고 고른다(유료, 승인 후)
+ *    → 2-1) 맞는 후보가 없는 컷은 AI가 준 새 검색어로 다시 찾아 다시 확인(최대 MAX_RETRY번, 매번 승인)
+ *    → 그래도 없으면 그 컷은 비워 둔다(엉뚱한 영상을 넣지 않음. 렌더할 때 앞 컷 영상이 이어짐) → 3) 내려받기.
+ * - AI 확인을 안 하면(--no-ai) 예전처럼 검색어 관련성이 가장 높은 영상을 쓴다.
  * - 이미 받은 컷은 건너뛴다(다시 실행해도 안전). 같은 영상을 두 컷에 쓰지 않는다. 컷 길이보다 짧은 영상은 피한다.
  */
 export async function collectBroll(projectDir: string, redo: number[] = [], opts: { ai?: boolean; autoYes?: boolean } = {}) {
@@ -325,43 +343,92 @@ export async function collectBroll(projectDir: string, redo: number[] = [], opts
   }
 
   // 1) 후보 모으기
-  const todo: { cut: Storyboard["cuts"][number]; options: Found[] }[] = [];
+  const todo: { cut: Storyboard["cuts"][number]; options: Found[]; queries: string[] }[] = [];
   const missing: number[] = [];
   const taken = () => new Set([...picks.map((p) => `${p.provider}:${p.sourceId}`), ...rejected]);
+  // 한 번에 확인하는 컷끼리 같은 후보를 받지 않게(두 컷이 같은 영상을 골라 한쪽이 비는 일 방지)
+  const offered = new Set<string>();
+  const keyOf = (o: Found) => `${o.c.provider}:${o.c.id}`;
   for (const cut of board.cuts) {
     if (picks.some((p) => p.cut === cut.index)) continue;
-    const options = await candidatesFor(provider, cut.broll_en, cut.end - cut.start, taken(), cacheDir);
+    const options = await candidatesFor(provider, cut.broll_en, cut.end - cut.start, new Set([...taken(), ...offered]), cacheDir);
+    options.forEach((o) => offered.add(keyOf(o)));
     if (!options.length) {
       missing.push(cut.index);
       console.log(`   컷 ${cut.index}: 맞는 영상을 찾지 못했습니다 (${cut.broll_en.join(", ")})`);
       continue;
     }
-    todo.push({ cut, options });
+    todo.push({ cut, options, queries: cut.broll_en });
   }
 
   // 2) AI 확인(선택)
-  let verdict: Map<number, { choice: number; reason: string }> | null = null;
+  let verdict: Map<number, Verdict> | null = null;
   if (opts.ai && todo.length) verdict = await aiCheck(projectDir, todo, opts.autoYes ?? false);
   const mismatched: number[] = [];
+  const retried: number[] = []; // 다시 찾아서 맞는 영상을 구한 컷
+
+  // 2-1) 맞는 후보가 없는 컷은 새 검색어로 다시 찾는다. 이미 보여 준 후보는 빼고.
+  if (verdict) {
+    const shown = new Set(todo.flatMap((t) => t.options.map((o) => `${o.c.provider}:${o.c.id}`)));
+    const tried = new Map(todo.map((t) => [t.cut.index, new Set(t.queries.map((q) => q.toLowerCase()))]));
+    for (let round = 2; round <= MAX_RETRY + 1; round++) {
+      const again: typeof todo = [];
+      for (const t of todo) {
+        const v = verdict.get(t.cut.index);
+        if (v && v.choice >= 1) continue;
+        const seen = tried.get(t.cut.index)!;
+        const queries = (v?.retry ?? []).map((q) => q.trim()).filter((q) => q && !seen.has(q.toLowerCase())).slice(0, 3);
+        if (!queries.length) continue;
+        queries.forEach((q) => seen.add(q.toLowerCase()));
+        const options = await candidatesFor(provider, queries, t.cut.end - t.cut.start, new Set([...taken(), ...shown]), cacheDir);
+        options.forEach((o) => shown.add(keyOf(o)));
+        if (options.length) again.push({ cut: t.cut, options, queries });
+      }
+      if (!again.length) break;
+      console.log(`\n🔁 안 맞던 컷 ${again.map((a) => a.cut.index).join(", ")}: 다른 검색어로 다시 찾았습니다.`);
+      for (const a of again) console.log(`   컷 ${a.cut.index}: ${a.queries.join(", ")}`);
+      const next = await aiCheck(projectDir, again, opts.autoYes ?? false, round);
+      if (!next) break; // 취소하면 지금까지 결과로 진행
+      for (const a of again) {
+        a.options.forEach((o) => shown.add(`${o.c.provider}:${o.c.id}`));
+        const v = next.get(a.cut.index);
+        if (!v) continue;
+        verdict.set(a.cut.index, v);
+        if (v.choice >= 1) {
+          const t = todo.find((x) => x.cut.index === a.cut.index)!;
+          t.options = a.options;
+          t.queries = a.queries;
+          retried.push(a.cut.index);
+        }
+      }
+    }
+  }
 
   // 3) 고르고 내려받기
   for (const { cut, options } of todo) {
     const used = taken();
     const v = verdict?.get(cut.index);
-    const ordered = v && v.choice >= 1 && options[v.choice - 1] ? [options[v.choice - 1]!, ...options.filter((_, i) => i !== v.choice - 1)] : options;
-    const found = ordered.find((o) => !used.has(`${o.c.provider}:${o.c.id}`));
-    if (!found) {
-      missing.push(cut.index);
+    // AI가 끝까지 맞는 영상을 못 찾은 컷은 비워 둔다(엉뚱한 영상보다 앞 컷이 이어지는 편이 낫다).
+    if (verdict && !(v && v.choice >= 1)) {
+      mismatched.push(cut.index);
+      console.log(`   컷 ${cut.index}/${board.cuts.length}: 맞는 영상이 없어 비워 둡니다 (${v?.reason ?? "후보 없음"})`);
       continue;
     }
-    const aiMatch = verdict ? Boolean(v && v.choice >= 1 && found === options[v.choice - 1]) : undefined;
-    if (aiMatch === false) mismatched.push(cut.index);
+    // AI 확인을 했으면 AI가 고른 후보만 쓴다(다른 컷이 먼저 가져갔으면 비워 둔다).
+    const ordered = v ? options.filter((_, i) => i === v.choice - 1) : options;
+    const found = ordered.find((o) => !used.has(`${o.c.provider}:${o.c.id}`));
+    if (!found) {
+      (verdict ? mismatched : missing).push(cut.index);
+      if (verdict) console.log(`   컷 ${cut.index}/${board.cuts.length}: 고른 영상을 다른 컷이 먼저 써서 비워 둡니다`);
+      continue;
+    }
+    const aiMatch = verdict ? true : undefined;
     if (!verdict && found.rel === 0) console.log(`   ⚠️ 컷 ${cut.index}: 검색어와 딱 맞는 영상이 없어 가장 가까운 것을 골랐습니다.`);
 
     const name = `cut-${String(cut.index).padStart(2, "0")}_${found.c.provider}-${found.c.id}.mp4`;
     process.stdout.write(`   컷 ${cut.index}/${board.cuts.length}: "${found.q}" 내려받는 중…`);
     await download(found.choice.file.link, path.join(brollDir, name));
-    const notes = [found.choice.lowRes ? "⚠️ 화질 낮음" : "", aiMatch === false ? `⚠️ 장면과 안 맞음(${v?.reason ?? "후보 없음"})` : ""].filter(Boolean).join(" · ");
+    const notes = found.choice.lowRes ? "⚠️ 화질 낮음" : "";
     process.stdout.write(notes ? ` 완료 (${notes})\n` : " 완료\n");
     picks.push({
       cut: cut.index,
@@ -385,7 +452,7 @@ export async function collectBroll(projectDir: string, redo: number[] = [], opts
   }
 
   writeCredits(projectDir, picks);
-  return { picks, missing, mismatched, checked: Boolean(verdict), total: board.cuts.length, provider: provider.name };
+  return { picks, missing, mismatched, retried, checked: Boolean(verdict), total: board.cuts.length, provider: provider.name };
 }
 
 const BEGIN = "<!-- broll:begin -->";

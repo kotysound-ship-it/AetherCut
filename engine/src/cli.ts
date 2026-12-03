@@ -92,7 +92,7 @@ async function main() {
       if (!name) throw new Error('예: npm run broll -- "육아템 추천"');
       const dir = findProject(name);
       console.log("🎞  무료 스톡 영상을 모으는 중… (영상은 무료 · 장면 맞는지 AI 확인은 유료, 건너뛰려면 --no-ai)");
-      const { picks, missing, mismatched, checked, total, provider } = await collectBroll(dir, nums.map(Number).filter(Boolean), {
+      const { picks, missing, mismatched, retried, checked, total, provider } = await collectBroll(dir, nums.map(Number).filter(Boolean), {
         ai: !noAi,
         autoYes,
       });
@@ -105,9 +105,11 @@ async function main() {
         console.log(`   ⚠️ 못 찾은 컷: ${missing.join(", ")} — 스토리보드 검색어를 바꾸거나 나중에 직접 넣을 수 있습니다.`);
       }
       if (checked) {
+        if (retried.length) console.log(`   🔁 다른 검색어로 다시 찾아 맞는 영상을 구한 컷: ${retried.join(", ")}`);
         console.log(
           mismatched.length
-            ? `   ⚠️ AI가 장면 설명과 안 맞는다고 본 컷: ${mismatched.join(", ")} — 스토리보드에서 그 컷의 검색어를 바꾼 뒤 npm run broll -- "${name}" ${mismatched.join(" ")}`
+            ? `   ⚠️ 맞는 영상을 끝내 못 찾아 비워 둔 컷: ${mismatched.join(", ")} — 렌더하면 바로 앞 컷 영상이 이어집니다.\n` +
+                `      다시 찾으려면 npm run broll -- "${name}" (비운 컷만 다시 찾음) · 직접 넣는 기능은 앱 타임라인(4-2b)에서`
             : "   🧐 AI 확인: 모든 컷이 장면 설명과 맞습니다.",
         );
       }

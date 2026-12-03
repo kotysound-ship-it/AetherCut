@@ -161,8 +161,24 @@ const Subtitle: React.FC<{ line: ShortLine; style: Style }> = ({ line, style }) 
     transform = `translateY(${(1 - t) * 14}px)`;
     opacity = t;
   }
+  // 외곽선이 약한 스타일(미니멀 등)은 밝은 배경에서 안 읽히므로 얇은 외곽선 + 자막 뒤 은은한 어두운 띠를 더한다.
+  const soft = s.stroke < 4;
+  const band = line.subtitle.length * s.size * 1.28 + 140;
   return (
     <AbsoluteFill>
+      {soft ? (
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: height * s.bottomRatio - 70,
+            height: band,
+            background: "linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0.38) 30%, rgba(0,0,0,0.38) 70%, rgba(0,0,0,0) 100%)",
+            opacity,
+          }}
+        />
+      ) : null}
       <div
         style={{
           position: "absolute",
@@ -172,10 +188,10 @@ const Subtitle: React.FC<{ line: ShortLine; style: Style }> = ({ line, style }) 
           textAlign: "center",
           fontFamily: s.font,
           fontSize: s.size,
-          fontWeight: s.stroke ? 400 : 500,
+          fontWeight: s.stroke ? 400 : 600,
           lineHeight: 1.28,
           color: s.color,
-          ...outlined(s.stroke, s.shadow),
+          ...outlined(soft ? Math.max(s.stroke, 3) : s.stroke, s.shadow),
           transform,
           opacity,
         }}
