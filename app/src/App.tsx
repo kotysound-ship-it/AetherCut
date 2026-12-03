@@ -133,7 +133,9 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
     (index: number) => {
       setSelectedCut(index);
       const cuts = project?.props?.cuts ?? [];
-      const c = cuts.find((x) => x.index === index) ?? cuts.filter((x) => x.index < index).at(-1);
+      // 직접 편집(4-2b) 뒤에는 조각 번호와 컷 번호가 다르므로 조각이 쓰는 컷(cut)으로 찾는다
+      const cutOf = (x: (typeof cuts)[number]) => x.cut ?? x.index;
+      const c = cuts.find((x) => cutOf(x) === index) ?? cuts.filter((x) => cutOf(x) < index).at(-1);
       if (c) seek(c.start + 0.05);
     },
     [project, seek],
@@ -340,7 +342,7 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
 
       {showTimeline && project?.props ? (
         <section className="panel tl-wrap" aria-label="타임라인">
-          <Timeline dir={project.dir} props={project.props} meta={project.meta} time={time} onSeek={seek} selectedCut={selectedCut} onSelectCut={selectCut} />
+          <Timeline project={project as Project & { props: NonNullable<Project["props"]> }} time={time} onSeek={seek} onSelectCut={setSelectedCut} />
         </section>
       ) : null}
     </div>

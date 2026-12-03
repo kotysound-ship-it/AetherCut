@@ -18,10 +18,15 @@ export type BoardCut = {
   text_overlay: string;
 };
 
-export type BrollPick = { cut: number; query: string; file: string; lowRes: boolean; aiMatch?: boolean; author: string; provider?: string; from?: number };
+export type BrollPick = { cut: number; query: string; file: string; lowRes: boolean; aiMatch?: boolean; author: string; provider?: string; from?: number; duration: number };
 
-export type RenderedCut = { index: number; start: number; end: number; src: string | null; transition: string; overlay: string };
-export type RenderedLine = { start: number; end: number; audio: string | null; subtitle: string[]; highlight: string };
+export type RenderedCut = { index: number; start: number; end: number; src: string | null; transition: string; overlay: string; cut?: number; from?: number };
+export type RenderedLine = { start: number; end: number; audio: string | null; subtitle: string[]; highlight: string; voiceSec?: number };
+
+/** 4-2b 직접 편집(engine/src/timeline.ts 와 같은 모양) */
+export type TlClip = { cut: number; start: number; end: number; from?: number };
+export type TlLine = { start: number; end: number; subtitle: string[] };
+export type TimelineEdit = { version: 1; savedAt?: string; base: { lines: number; total: number; voice: number[] }; clips: TlClip[]; lines: TlLine[] };
 export type RenderedProps = {
   totalSeconds: number;
   cuts: RenderedCut[];
@@ -52,6 +57,8 @@ export type Project = {
   research: string | null;
   music: { query: string; list: MusicCandidate[] } | null;
   mine: Clip[];
+  timeline: TimelineEdit | null;
+  autoProps: RenderedProps | null; // 직접 편집 전 자동 배치(원래대로)
   steps: Step[];
 };
 
@@ -70,6 +77,7 @@ declare global {
       loadProject(dir: string): Promise<Project>;
       monthSpend(): Promise<number>;
       audioPeaks(dir: string, rel: string): Promise<{ rate: number; peaks: number[] }>;
+      saveTimeline(dir: string, data: TimelineEdit | null): Promise<boolean>;
       run(args: string[]): Promise<number>;
       answer(id: number, yes: boolean): Promise<void>;
       cancel(id: number): Promise<void>;

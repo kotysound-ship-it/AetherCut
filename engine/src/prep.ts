@@ -4,7 +4,6 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { BrollPick } from "./broll.js";
-import type { Storyboard } from "./storyboard.js";
 
 const run = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -15,17 +14,19 @@ function ffmpeg(): { bin: string; env: NodeJS.ProcessEnv } {
   return { bin: path.join(dir, "ffmpeg"), env: { ...process.env, DYLD_LIBRARY_PATH: dir } };
 }
 
+/** 손질할 조각 하나: id = 완성 영상의 컷 번호, cut = 어느 컷의 영상(broll.json)을 쓰는지, from = 원본 시작 위치(초, 없으면 자동) */
+export type BrollJob = { id: number; cut: number; seconds: number; from?: number };
+
 /**
  * 받은 스톡 영상을 편집용으로 손질한다: 1080×1920 세로로 가운데를 잘라 맞추고,
  * 컷에 필요한 길이(+여유 0.5초)만 남기고, 소리는 뺀다. 원본 4K보다 훨씬 가볍다.
- * 이미 손질한 파일은 건너뛴다. 돌려주는 값: 컷 번호 → 손질한 파일(프로젝트 기준 경로)
+ * 이미 손질한 파일은 건너뛴다. 돌려주는 값: 조각 id → 손질한 파일(프로젝트 기준 경로)·실제로 쓴 원본 시작 위치
  */
 export async function prepareBroll(
   projectDir: string,
-  lengths: Map<number, number>,
+  jobs: BrollJob[],
   opts: { keepAudio?: boolean } = {},
-): Promise<Map<number, { file: string; sound: boolean }>> {
-  const board = JSON.parse(fs.readFileSync(path.join(projectDir, "03_storyboard.json"), "utf8")) as Storyboard;
+): Promise<Map<number, { file: string; sound: boolean; from: number }>> {
   const listFile = path.join(projectDir, "assets", "broll.json");
   if (!fs.existsSync(listFile)) throw new Error("아직 B-roll 영상이 없습니다. 먼저 npm run broll 을 실행해 주세요.");
   const picks = JSON.parse(fs.readFileSync(listFile, "utf8")) as BrollPick[];
@@ -33,25 +34,25 @@ export async function prepareBroll(
   fs.mkdirSync(outDir, { recursive: true });
   const { bin, env } = ffmpeg();
 
-  const result = new Map<number, { file: string; sound: boolean }>();
-  for (const cut of board.cuts) {
-    const pick = picks.find((p) => p.cut === cut.index);
-    if (!pick || !lengths.has(cut.index)) continue;
+  const result = new Map<number, { file: string; sound: boolean; from: number }>();
+  for (const job of jobs) {
+    const pick = picks.find((p) => p.cut === job.cut);
+    if (!pick) continue;
     // 길이가 바뀌면(목소리 다시 만들기 등) 다시 손질하도록 길이를 파일 이름에 넣는다.
     // 빈 옆 컷을 이어받아 원본보다 길어지면 원본을 반복 재생한다(render.ts fillEmptyCuts).
-    const need = (lengths.get(cut.index) ?? cut.end - cut.start) + 0.5;
+    const need = job.seconds + 0.5;
     const loop = need > pick.duration;
     // 스톡 영상 앞부분은 페이드·인트로·빈 화면인 경우가 많고(예: 조립 애니메이션은 앞 6초가 빈 화면),
     // 미리보기 그림도 대개 중간 장면이라, 여유가 있으면 원본의 가운데 구간을 쓴다.
-    // 직접 촬영 영상은 AI가 고른 지점(from)부터 쓴다.
-    const skip = loop ? 0 : pick.from !== undefined ? Math.max(0, Math.min(pick.from, pick.duration - need)) : Math.max(0, (pick.duration - need) / 2);
-    // 직접 찍은 영상은 원하면 원본 소리를 남긴다(아기 소리·현장음)
+    // 직접 촬영 영상은 AI가 고른 지점(from)부터 쓴다. 앱 타임라인에서 고친 시작 위치(job.from)가 있으면 그것이 먼저다.
+    const want = job.from ?? pick.from;
+    const skip = loop ? 0 : want !== undefined ? Math.max(0, Math.min(want, pick.duration - need)) : Math.max(0, (pick.duration - need) / 2);
     const sound = Boolean(opts.keepAudio && pick.provider === "mine");
-    const name = `cut-${String(cut.index).padStart(2, "0")}_${pick.provider}-${pick.sourceId}_${need.toFixed(2)}s${skip ? `_from${skip.toFixed(1)}` : ""}${sound ? "_a" : ""}.mp4`;
+    const name = `cut-${String(job.cut).padStart(2, "0")}_${pick.provider}-${pick.sourceId}_${need.toFixed(2)}s${skip ? `_from${skip.toFixed(job.from !== undefined ? 2 : 1)}` : ""}${sound ? "_a" : ""}.mp4`;
     const rel = path.join("assets", "broll-1080", name);
     const out = path.join(projectDir, rel);
     if (!fs.existsSync(out)) {
-      process.stdout.write(`   컷 ${cut.index}: 세로 1080×1920으로 손질 중…`);
+      process.stdout.write(`   컷 ${job.cut}: 세로 1080×1920으로 손질 중…`);
       const tmp = `${out}.part.mp4`;
       await run(
         bin,
@@ -71,7 +72,7 @@ export async function prepareBroll(
       fs.renameSync(tmp, out);
       process.stdout.write(" 완료\n");
     }
-    result.set(cut.index, { file: rel, sound });
+    result.set(job.id, { file: rel, sound, from: Math.round(skip * 100) / 100 });
   }
   return result;
 }

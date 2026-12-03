@@ -9,10 +9,11 @@ import type { TestCardProps } from "../remotion/TestCard.js";
 import type { BrollPick } from "./broll.js";
 import { getBrowserExecutable } from "./browser.js";
 import { ENGINE_DIR } from "./paths.js";
-import { normalizeBgm, prepareBroll } from "./prep.js";
+import { normalizeBgm, prepareBroll, type BrollJob } from "./prep.js";
 import type { SavedScript } from "./script.js";
 import { wrapSubtitle, type Storyboard } from "./storyboard.js";
 import { projectTemplate, styleOf, voiceOn } from "./template.js";
+import { applyTimeline } from "./timeline.js";
 import { writeTestTone } from "./tone.js";
 import type { Narration } from "./voice.js";
 
@@ -116,7 +117,7 @@ export function buildShortProps(
     const wrapped = wrapSubtitle(b.text, style.maxChars);
     if (emoji) wrapped[wrapped.length - 1] += emoji;
     const firstCut = board.cuts.find((c) => c.line === b.line);
-    lines.push({ start: r(t), end: r(t + span), audio: b.audio, subtitle: wrapped, highlight: firstCut?.highlight ?? "" });
+    lines.push({ start: r(t), end: r(t + span), audio: b.audio, subtitle: wrapped, highlight: firstCut?.highlight ?? "", voiceSec: r(b.duration) });
     const mine = board.cuts.filter((c) => c.line === b.line);
     mine.forEach((c, k) => {
       cuts.push({
@@ -187,17 +188,44 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
     voice,
   });
 
+  // 촬영본으로 짠 영상은 스토리보드의 컷 시간(고른 구간 길이)을 그대로 쓴다. 나레이션은 문장 첫 컷에서 시작.
+  if ((board as Storyboard & { source?: string }).source === "footage") {
+    const at = new Map(board.cuts.map((c) => [c.index, c]));
+    for (const c of props.cuts) {
+      const b = at.get(c.index);
+      if (b) Object.assign(c, { start: b.start, end: b.end });
+    }
+    props.lines.forEach((l, i) => {
+      const own = board.cuts.filter((c) => c.line === i + 1);
+      if (own.length) Object.assign(l, { start: own[0]!.start, end: own[own.length - 1]!.end });
+    });
+    props.totalSeconds = board.cuts.at(-1)?.end ?? props.totalSeconds;
+  }
   if (props.bgm) props.bgm.src = await normalizeBgm(projectDir, props.bgm.src, props.totalSeconds);
   // 촬영본 원본 소리 살리기: 나레이션이 있으면 작게, 없으면 그대로. 배경음악은 원본 소리 아래로 낮춘다.
   const keepAudio = Boolean(meta.footage?.keepAudio);
   if (keepAudio && props.bgm && !voice) props.bgm.volume = Math.min(props.bgm.volume, 0.25);
 
   fillEmptyCuts(projectDir, props.cuts);
+  // 4-2b: 자동 배치(직접 편집 전) 설계도를 남겨 앱의 "원래대로"에 쓰고, 직접 고친 컷·자막이 있으면 덮어쓴다
+  const auto = JSON.parse(JSON.stringify(props)) as ShortProps;
+  applyTimeline(projectDir, props, brollCuts(projectDir));
   console.log("1/3 배경 영상 손질하기 (처음 한 번만 오래 걸림)");
-  const broll = await prepareBroll(projectDir, new Map(props.cuts.map((c) => [c.index, c.end - c.start])), { keepAudio });
+  const jobs: BrollJob[] = props.cuts.map((c) => ({ id: c.index, cut: c.cut ?? c.index, seconds: c.end - c.start, from: c.from }));
+  const broll = await prepareBroll(projectDir, jobs, { keepAudio });
   for (const c of props.cuts) {
-    c.src = broll.get(c.index)?.file ?? null;
-    if (broll.get(c.index)?.sound) c.sound = voice ? 0.3 : 1;
+    const b = broll.get(c.index);
+    c.src = b?.file ?? null;
+    if (b) Object.assign(c, { cut: c.cut ?? c.index, from: b.from });
+    if (b?.sound) c.sound = 1;
+  }
+  // 나레이션이 있으면 말하는 동안만 원본 소리를 25%로 줄이고, 말 없는 틈에는 원래 크기로(덕킹)
+  if (voice && props.cuts.some((c) => c.sound)) {
+    const dur = new Map(beats.map((b) => [b.line, b.duration]));
+    props.speech = {
+      duckTo: 0.25,
+      spans: props.lines.map((l, i) => [l.start, l.start + (dur.get(i + 1) ?? l.end - l.start)] as [number, number]),
+    };
   }
   const missing = props.cuts.filter((c) => !c.src).map((c) => c.index);
   if (missing.length) console.log(`   ⚠️ 영상이 없는 컷(검은 화면): ${missing.join(", ")}`);
@@ -207,6 +235,7 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
   await renderComposition(projectDir, "Short", props as unknown as Record<string, unknown>, out);
   // 앱 타임라인이 실제로 렌더된 컷·자막 시간을 그대로 보여 주도록 설계도를 함께 남긴다.
   fs.writeFileSync(path.join(projectDir, "output", "final.props.json"), JSON.stringify(props, null, 2) + "\n");
+  fs.writeFileSync(path.join(projectDir, "output", "auto.props.json"), JSON.stringify(auto, null, 2) + "\n");
   console.log("3/3 완료");
   return { out, props, voice };
 }
@@ -238,4 +267,11 @@ export function fillEmptyCuts(projectDir: string, cuts: ShortProps["cuts"]) {
     i--;
   }
   if (filled.length) console.log(`   빈 컷 ${filled.join(", ")}: 옆 컷 영상이 이어서 나옵니다.`);
+}
+
+/** broll.json 에 영상이 있는 컷 번호들 */
+function brollCuts(projectDir: string): Set<number> {
+  const f = path.join(projectDir, "assets", "broll.json");
+  const picks: BrollPick[] = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : [];
+  return new Set(picks.map((p) => p.cut));
 }

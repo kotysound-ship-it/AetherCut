@@ -107,11 +107,27 @@ function loadProject(dir) {
   });
   const music = readJson(p("audio", "music-candidates.json"));
   const mine = readJson(p("assets", "mine", "index.json")) ?? [];
+  const timeline = readJson(p("timeline.json"));
+  const autoProps = readJson(p("output", "auto.props.json"));
   return {
-    dir, meta, script, storyboard, broll, narration, props, final, steps, music, mine,
+    dir, meta, script, storyboard, broll, narration, props, final, steps, music, mine, timeline, autoProps,
     upload: filled(upload) ? upload : null,
     research: filled(research) ? research : null,
   };
+}
+
+/** 4-2b: 타임라인에서 직접 고친 내용 저장(null 이면 지워서 원래대로). 렌더할 때 엔진이 읽는다(engine/src/timeline.ts). */
+function saveTimeline(dir, data) {
+  const base = insideProjects(dir);
+  if (!base || path.dirname(base) !== PROJECTS || !fs.existsSync(path.join(base, "project.json"))) throw new Error("프로젝트를 찾을 수 없습니다.");
+  const file = path.join(base, "timeline.json");
+  if (data === null) {
+    fs.rmSync(file, { force: true });
+    return true;
+  }
+  if (!data || data.version !== 1 || !Array.isArray(data.clips) || !Array.isArray(data.lines)) throw new Error("타임라인 형식이 맞지 않습니다.");
+  fs.writeFileSync(file, JSON.stringify({ ...data, savedAt: new Date().toISOString() }, null, 2) + "\n");
+  return true;
 }
 
 /**
@@ -297,6 +313,7 @@ app.whenReady().then(() => {
   ipcMain.handle("projects:list", () => listProjects());
   ipcMain.handle("project:load", (_e, dir) => loadProject(String(dir)));
   ipcMain.handle("usage:month", () => monthSpendKrw());
+  ipcMain.handle("timeline:save", (_e, dir, data) => saveTimeline(String(dir), data));
   ipcMain.handle("audio:peaks", (_e, dir, rel) => audioPeaks(dir, rel));
   ipcMain.handle("engine:run", (e, args) => runEngine(e.sender, args));
   ipcMain.handle("engine:answer", (_e, id, yes) => answerEngine(id, Boolean(yes)));

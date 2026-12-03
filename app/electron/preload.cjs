@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld("aether", {
   loadProject: (dir) => ipcRenderer.invoke("project:load", dir),
   monthSpend: () => ipcRenderer.invoke("usage:month"),
   audioPeaks: (dir, rel) => ipcRenderer.invoke("audio:peaks", dir, rel),
+  saveTimeline: (dir, data) => ipcRenderer.invoke("timeline:save", dir, data),
   // 4-2 엔진 실행
   run: (args) => ipcRenderer.invoke("engine:run", args),
   answer: (id, yes) => ipcRenderer.invoke("engine:answer", id, yes),
