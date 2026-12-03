@@ -7,9 +7,13 @@ import { askYes } from "./claude.js";
 import { ENGINE_DIR, WORKSPACE_DIR } from "./paths.js";
 import type { SavedScript } from "./script.js";
 import { renderStoryboard, type Storyboard } from "./storyboard.js";
+import * as google from "./tts-google.js";
+import * as typecast from "./tts-typecast.js";
 
 // ElevenLabs (https://elevenlabs.io/docs) — CLAUDE.md §14 AI 목소리.
 // - 무료 요금제: 시험용(상업적 사용 불가). 업로드할 영상은 Starter 이상 요금제에서 만든다.
+// - 2026-12-03 사용자 결정: 기본 목소리는 Google Chirp 3: HD(tts-google.ts, 월 100만 자 무료·상업 사용 가능),
+//   ElevenLabs 는 특별히 필요한 영상만 유료 구독한 달에 몰아서 만든다.
 // - 글자마다 말한 시간(alignment)을 받아 자막 싱크와 컷 길이 조정에 쓴다.
 const API = "https://api.elevenlabs.io";
 const ENV_FILE = path.resolve(ENGINE_DIR, "..", ".env");
@@ -58,7 +62,7 @@ export type VoiceInfo = {
   age: string;
   style: string;
   preview: string;
-  source: "내 목록" | "공유 라이브러리(유료 요금제)";
+  source: "내 목록" | "공유 라이브러리(유료 요금제)" | "Google" | "Typecast";
   publicOwnerId?: string;
 };
 const VOICES_FILE = path.join(WORKSPACE_DIR, "voices.json");
@@ -145,7 +149,15 @@ export async function previewVoice(no: number): Promise<VoiceInfo> {
 
 // ── 프로젝트 목소리 설정
 export type VoiceSettings = { stability: number; similarity_boost: number; speed: number };
-export type ProjectVoice = { id: string; name: string; source: VoiceInfo["source"]; settings: VoiceSettings };
+export type VoiceProvider = "elevenlabs" | "google" | "typecast";
+export type ProjectVoice = {
+  provider?: VoiceProvider; // 없으면 elevenlabs(예전 프로젝트)
+  id: string;
+  name: string;
+  source: VoiceInfo["source"];
+  settings: VoiceSettings;
+};
+const providerOf = (v: ProjectVoice): VoiceProvider => v.provider ?? "elevenlabs";
 const DEFAULT_SETTINGS: VoiceSettings = { stability: 0.5, similarity_boost: 0.75, speed: 1.0 };
 
 export async function setProjectVoice(projectDir: string, no: number, speed?: number) {
@@ -173,6 +185,43 @@ export async function setProjectVoice(projectDir: string, no: number, speed?: nu
   return voice;
 }
 
+/** 타입캐스트 목소리로 정하기(npm run voice -- "프로젝트" typecast 번호|tc_아이디 [빠르기]). */
+export function setTypecastVoice(projectDir: string, ref: string, speed?: number) {
+  const v = typecast.savedTypecastVoice(ref);
+  if (speed !== undefined && (speed < 0.7 || speed > 1.5)) throw new Error("말 빠르기는 0.7~1.5 사이로 적어 주세요. (1.0 = 보통)");
+  const metaFile = path.join(projectDir, "project.json");
+  const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+  const voice: ProjectVoice = {
+    provider: "typecast",
+    id: v.id,
+    name: `${v.name} (타입캐스트${v.gender ? ` · ${v.gender}` : ""})`,
+    source: "Typecast",
+    settings: { ...DEFAULT_SETTINGS, speed: speed ?? meta.voice?.settings?.speed ?? 1.0 },
+  };
+  meta.voice = voice;
+  fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2) + "\n");
+  return voice;
+}
+
+/** Google 목소리로 정하기(npm run voice -- "프로젝트" google 번호 [빠르기]). */
+export function setGoogleVoice(projectDir: string, no: number, speed?: number) {
+  const v = google.savedGoogleVoice(no);
+  if (speed !== undefined && (speed < 0.7 || speed > 1.3)) throw new Error("말 빠르기는 0.7~1.3 사이로 적어 주세요. (1.0 = 보통)");
+  const metaFile = path.join(projectDir, "project.json");
+  const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+  const prevSpeed = meta.voice?.settings?.speed;
+  const voice: ProjectVoice = {
+    provider: "google",
+    id: v.id,
+    name: `${v.name} (Google${v.gender ? ` · ${v.gender}` : ""})`,
+    source: "Google",
+    settings: { ...DEFAULT_SETTINGS, speed: speed ?? prevSpeed ?? 1.0 },
+  };
+  meta.voice = voice;
+  fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2) + "\n");
+  return voice;
+}
+
 // ── 나레이션 생성
 type Alignment = {
   characters: string[];
@@ -190,6 +239,10 @@ export type NarrationLine = {
   duration: number;
   words: Word[];
   hash: string;
+  provider?: VoiceProvider;
+  /** 이 문장 음성을 상업적으로 써도 되는지(만들 때의 요금제 기준). 없으면 = 예전 기록 → 확인 안 됨. */
+  commercial?: boolean;
+  plan?: string; // 만들 때 요금제(예: elevenlabs free / starter, google)
 };
 export type Narration = {
   voice: ProjectVoice;
@@ -197,7 +250,20 @@ export type Narration = {
   gap: number;
   totalSeconds: number;
   lines: NarrationLine[];
+  /** 모든 문장이 상업 사용 가능할 때만 true. 업로드 전 검사가 이 값을 본다. */
+  commercial?: boolean;
 };
+
+/** 업로드해도 되는 나레이션인지: 문장마다 만들 때 기록한 요금제로 판단한다(지금 요금제가 아님). */
+export function narrationLicense(projectDir: string): { ok: boolean; bad: number[]; provider: string } | null {
+  const file = path.join(projectDir, "audio", "narration.json");
+  if (!fs.existsSync(file)) return null;
+  const n = JSON.parse(fs.readFileSync(file, "utf8")) as Narration;
+  const bad = n.lines.filter((l) => l.commercial !== true).map((l) => l.line);
+  const provs = [...new Set(n.lines.map((l) => l.provider ?? "elevenlabs"))];
+  const label: Record<string, string> = { google: "Google", typecast: "타입캐스트", elevenlabs: "ElevenLabs" };
+  return { ok: bad.length === 0, bad, provider: provs.map((p) => label[p] ?? p).join(" + ") };
+}
 
 /** 발음 고치기 표: audio/pronunciation.json  예) {"AI": "에이아이"} */
 function pronunciation(projectDir: string): Record<string, string> {
@@ -271,25 +337,74 @@ export async function narrate(projectDir: string, redo: number[], autoYes: boole
   const jsonFile = path.join(projectDir, "audio", "narration.json");
   const old: Narration | null = fs.existsSync(jsonFile) ? JSON.parse(fs.readFileSync(jsonFile, "utf8")) : null;
 
+  const provider = providerOf(voice);
+  const model = provider === "google" ? google.GOOGLE_MODEL : provider === "typecast" ? `typecast-${typecast.TYPECAST_MODEL}` : MODEL;
+  // ElevenLabs 는 지금 요금제를 먼저 확인(무료면 상업 사용 불가로 기록, 유료면 예전 무료 음성을 자동으로 다시 만든다)
+  const elTier = provider === "elevenlabs" ? (await quota()).tier : null;
+  const tcPlan = provider === "typecast" ? await typecast.plan() : null;
+  const commercialNow =
+    provider === "google" || (elTier !== null && elTier !== "free") || (tcPlan !== null && tcPlan.plan !== "free");
+
   const plan = lines.map((l, i) => {
     const spoken = applyPronunciation(l.text, table);
     const hash = crypto
       .createHash("sha1")
-      .update(JSON.stringify([spoken, voice.id, voice.settings, MODEL]))
+      .update(JSON.stringify(provider !== "elevenlabs" ? [spoken, voice.id, voice.settings.speed, model] : [spoken, voice.id, voice.settings, MODEL]))
       .digest("hex")
       .slice(0, 12);
     const prev = old?.lines.find((x) => x.line === i + 1);
     const reuse =
-      !redo.includes(i + 1) && prev && prev.hash === hash && fs.existsSync(path.join(projectDir, prev.file));
+      !redo.includes(i + 1) &&
+      prev &&
+      prev.hash === hash &&
+      fs.existsSync(path.join(projectDir, prev.file)) &&
+      // 상업 사용이 안 되는 음성은, 지금 상업 사용 가능한 방법이면 다시 만든다
+      !(commercialNow && prev.commercial !== true);
     return { i, text: l.text, spoken, hash, reuse: reuse ? prev : null };
   });
 
   const todo = plan.filter((p) => !p.reuse);
-  const chars = todo.reduce((n, p) => n + p.spoken.length, 0);
+  const chars = todo.reduce((n, p) => n + [...p.spoken].length, 0);
   if (!todo.length) {
     console.log("바뀐 문장이 없어 새로 만들 음성이 없습니다. (비용 없음)");
+  } else if (provider === "google") {
+    const used = google.monthUsage();
+    const usd = google.costUsd(chars);
+    console.log(`\n🎙  AI 목소리 만들기(Google) — ${todo.length}문장 · ${chars}자 · 목소리: ${voice.name}`);
+    console.log(
+      `   이번 달 사용(이 앱 기준): ${used.toLocaleString()}자 / 무료 ${google.FREE_CHARS_PER_MONTH.toLocaleString()}자 · 상업 사용 가능`,
+    );
+    console.log(
+      usd > 0
+        ? `   💰 무료 한도를 넘어 약 $${usd.toFixed(3)} (약 ${Math.ceil(usd * 1450).toLocaleString()}원)이 청구됩니다.\n`
+        : "   💰 무료 한도 안이라 0원입니다.\n",
+    );
+    const ok = await askYes(autoYes);
+    if (!ok) {
+      console.log("취소했습니다.");
+      return null;
+    }
+  } else if (provider === "typecast") {
+    const c = tcPlan!.credits;
+    const left = c.plan_credits - c.used_credits;
+    console.log(`\n🎙  AI 목소리 만들기(타입캐스트) — ${todo.length}문장 · ${chars}자 · 목소리: ${voice.name}`);
+    console.log(`   요금제(${tcPlan!.plan}) 이번 달 남은 크레딧: ${left.toLocaleString()} / ${c.plan_credits.toLocaleString()}`);
+    if (!commercialNow) {
+      console.log("   ⚠️ 무료 요금제로 만든 음성은 상업 사용이 안 됩니다(업로드 불가·시험용). 올릴 영상은 Lite 이상에서 만들어야 합니다.");
+    }
+    if (chars > left && !commercialNow) throw new Error("이번 달 무료 크레딧이 부족합니다.");
+    console.log(
+      chars > left
+        ? `   💰 남은 크레딧을 넘어 추가 사용분이 청구됩니다(Lite 기준 10만 크레딧 단위 $9).\n`
+        : `   💰 요금제 크레딧에서 ${chars}이 차감됩니다(추가 금액 없음).\n`,
+    );
+    const ok = await askYes(autoYes);
+    if (!ok) {
+      console.log("취소했습니다. 크레딧은 차감되지 않았습니다.");
+      return null;
+    }
   } else {
-    const q = await quota();
+    const q = await quota(); // 남은 글자 수 확인
     const left = q.character_limit - q.character_count;
     console.log(`\n🎙  AI 목소리 만들기 — ${todo.length}문장 · ${chars}자 · 목소리: ${voice.name}`);
     console.log(`   요금제(${q.tier}) 이번 달 남은 글자: ${left.toLocaleString()}자 / ${q.character_limit.toLocaleString()}자`);
@@ -314,6 +429,46 @@ export async function narrate(projectDir: string, redo: number[], autoYes: boole
       continue;
     }
     process.stdout.write(`   ${p.i + 1}/${plan.length}: "${p.text}" … `);
+    const file = path.join("audio", "narration", `line-${String(p.i + 1).padStart(2, "0")}.mp3`);
+    if (provider === "typecast") {
+      const r = await typecast.synthesize(p.spoken, voice.id, voice.settings.speed, plan[p.i - 1]?.spoken, plan[p.i + 1]?.spoken);
+      fs.writeFileSync(path.join(projectDir, file), r.audio);
+      const subWords = p.text.trim().split(/\s+/);
+      const words = r.words.length === subWords.length ? r.words.map((w, k) => ({ ...w, text: subWords[k]! })) : r.words;
+      result.push({
+        line: p.i + 1,
+        text: p.text,
+        spoken: p.spoken,
+        file,
+        duration: r3(r.duration),
+        words: words.map((w) => ({ ...w, start: r3(w.start), end: r3(w.end) })),
+        hash: p.hash,
+        provider,
+        commercial: commercialNow,
+        plan: `typecast ${tcPlan!.plan}`,
+      });
+      process.stdout.write(`${r.duration.toFixed(1)}초\n`);
+      continue;
+    }
+    if (provider === "google") {
+      const abs = path.join(projectDir, file);
+      fs.writeFileSync(abs, await google.synthesize(p.spoken, voice.id, voice.settings.speed));
+      const est = await google.estimateWords(abs, p.text);
+      result.push({
+        line: p.i + 1,
+        text: p.text,
+        spoken: p.spoken,
+        file,
+        duration: r3(est.duration),
+        words: est.words.map((w) => ({ ...w, start: r3(w.start), end: r3(w.end) })),
+        hash: p.hash,
+        provider,
+        commercial: true,
+        plan: "google",
+      });
+      process.stdout.write(`${est.duration.toFixed(1)}초\n`);
+      continue;
+    }
     const res = await call<TtsResponse>(
       `/v1/text-to-speech/${voice.id}/with-timestamps?output_format=mp3_44100_128`,
       {
@@ -329,7 +484,6 @@ export async function narrate(projectDir: string, redo: number[], autoYes: boole
     );
     const a = res.alignment ?? res.normalized_alignment;
     if (!a) throw new Error("ElevenLabs가 시간 정보를 주지 않았습니다. 다시 실행해 주세요.");
-    const file = path.join("audio", "narration", `line-${String(p.i + 1).padStart(2, "0")}.mp3`);
     fs.writeFileSync(path.join(projectDir, file), Buffer.from(res.audio_base64, "base64"));
     const duration = a.character_end_times_seconds.at(-1) ?? 0;
     result.push({
@@ -340,12 +494,22 @@ export async function narrate(projectDir: string, redo: number[], autoYes: boole
       duration: r3(duration),
       words: wordsFromAlignment(a, p.text).map((w) => ({ ...w, start: r3(w.start), end: r3(w.end) })),
       hash: p.hash,
+      provider,
+      commercial: commercialNow,
+      plan: `elevenlabs ${elTier}`,
     });
     process.stdout.write(`${duration.toFixed(1)}초\n`);
   }
 
   const total = result.reduce((s, l) => s + l.duration, 0) + LINE_GAP * Math.max(0, result.length - 1);
-  const narration: Narration = { voice, model: MODEL, gap: LINE_GAP, totalSeconds: r3(total), lines: result };
+  const narration: Narration = {
+    voice,
+    model,
+    gap: LINE_GAP,
+    totalSeconds: r3(total),
+    lines: result,
+    commercial: result.every((l) => l.commercial === true),
+  };
   fs.writeFileSync(jsonFile, JSON.stringify(narration, null, 2) + "\n");
   writeVoiceCredits(projectDir, voice);
   const board = retimeStoryboard(projectDir, narration);
@@ -396,7 +560,11 @@ function writeVoiceCredits(projectDir: string, v: ProjectVoice) {
     "",
     "| 파일 | 출처 | 라이선스 | 비고 |",
     "|---|---|---|---|",
-    `| audio/narration/*.mp3 | ElevenLabs · 목소리 "${v.name}" (${v.id}) · ${MODEL} | 유료 요금제: 상업적 사용 가능 / 무료 요금제: 상업적 사용 불가 | ${v.source} |`,
+    providerOf(v) === "typecast"
+      ? `| audio/narration/*.mp3 | 타입캐스트(Typecast) · 목소리 "${v.name}" (${v.id}) · ${typecast.TYPECAST_MODEL} | 유료 API 요금제: 상업적 사용 가능 / 무료: 상업적 사용 불가·출처 표기 필요 | 문장별 요금제는 audio/narration.json 기록 |`
+      : providerOf(v) === "google"
+      ? `| audio/narration/*.mp3 | Google Cloud Text-to-Speech · 목소리 "${v.name}" (${v.id}) | 상업적 사용 가능(Google Cloud 서비스 약관: 생성물은 고객 데이터, Google은 소유권 주장 안 함) | 무료 한도(월 100만 자) 안에서 생성 |`
+      : `| audio/narration/*.mp3 | ElevenLabs · 목소리 "${v.name}" (${v.id}) · ${MODEL} | 유료 요금제: 상업적 사용 가능 / 무료 요금제: 상업적 사용 불가 | ${v.source} |`,
     END,
   ].join("\n");
   const next = current.includes(BEGIN)

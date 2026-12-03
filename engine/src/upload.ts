@@ -8,7 +8,7 @@ import type { BrollPick } from "./broll.js";
 import { askStructured } from "./claude.js";
 import type { SavedScript } from "./script.js";
 import { voiceOn } from "./template.js";
-import { quota } from "./voice.js";
+import { narrationLicense } from "./voice.js";
 
 // ⑥ 업로드 패키지: 제목 3안 · 설명문 · 해시태그 · 썸네일(커버) 문구 + 출처 · AI 사용 안내 · 커버 이미지
 const run = promisify(execFile);
@@ -113,26 +113,23 @@ export async function makeUploadPackage(projectDir: string, request: string, aut
   if (!result) return null;
 
   const voiceUsed = voiceOn(meta) && fs.existsSync(path.join(projectDir, "audio", "narration.json"));
-  let tier: string | null = null;
-  if (voiceUsed) {
-    try {
-      tier = (await quota()).tier;
-    } catch {
-      tier = null;
-    }
-  }
+  // 지금 요금제가 아니라, 음성을 만들 때 기록한 요금제로 판단한다(무료로 만든 음성은 나중에 유료로 바꿔도 상업 사용 불가).
+  const voiceLicense = voiceUsed ? narrationLicense(projectDir) : null;
   const coverImage = await exportCover(projectDir, Boolean(meta.title?.main));
   const credits = creditLines(projectDir);
   if (meta.bgm?.credit && fs.existsSync(path.join(projectDir, "audio"))) credits.push(`음악: ${meta.bgm.credit}`);
   const tags = [...new Set(result.hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`).replace(/\s+/g, "")))];
 
-  const saved = { createdAt: new Date().toISOString(), request, voiceUsed, tier, coverImage, credits, ...result, hashtags: tags };
+  const saved = { createdAt: new Date().toISOString(), request, voiceUsed, voiceLicense, coverImage, credits, ...result, hashtags: tags };
   fs.writeFileSync(path.join(projectDir, "06_upload.json"), JSON.stringify(saved, null, 2) + "\n");
   fs.writeFileSync(path.join(projectDir, "06_upload.md"), renderUpload(meta.name, saved));
   return saved;
 }
 
-type Saved = UploadT & { voiceUsed: boolean; tier: string | null; coverImage: string | null; credits: string[] };
+type Saved = UploadT & {
+  voiceUsed: boolean;
+  voiceLicense: ReturnType<typeof narrationLicense>;
+  coverImage: string | null; credits: string[] };
 
 export function renderUpload(name: string, u: Saved): string {
   const tagLine = u.hashtags.join(" ");
@@ -177,14 +174,14 @@ export function renderUpload(name: string, u: Saved): string {
     "## 올리기 전 확인",
     "",
   ];
-  if (u.voiceUsed && u.tier === "free") {
+  if (u.voiceUsed && u.voiceLicense && !u.voiceLicense.ok) {
     out.push(
-      "- ⛔ **이 영상의 AI 목소리는 ElevenLabs 무료 요금제로 만들었습니다. 무료 요금제는 상업적 사용이 안 되므로 이대로 올리면 안 됩니다.** Starter 이상으로 올린 뒤 `npm run narrate -- \"프로젝트 이름\" 전체`로 다시 만들고 `npm run render`로 다시 렌더하세요.",
+      `- ⛔ **AI 목소리 ${u.voiceLicense.bad.length}문장(${u.voiceLicense.bad.join(", ")}번)이 상업적으로 쓸 수 없는 방법(ElevenLabs 무료 요금제 등)으로 만들어져 이대로 올리면 안 됩니다.** 무료로 바꾸는 방법: \`npm run voices -- google\`로 Google 목소리를 고르고(\`npm run voice -- "프로젝트 이름" google 번호\`) \`npm run narrate\` → \`npm run render\`. 무료로 만든 음성은 나중에 유료 요금제로 바꿔도 상업 사용이 안 되므로 꼭 다시 만들어야 합니다.`,
     );
   }
   if (u.voiceUsed) {
     out.push(
-      "- **AI 목소리 사용 안내**: 나레이션은 AI 음성(ElevenLabs)입니다. 업로드 화면에 \"AI로 만들었거나 변형한 콘텐츠\"를 표시하는 항목이 있으면, 각 플랫폼의 현재 정책을 확인하고 해당하면 표시하세요. 설명란에 \"AI 음성 사용\"이라고 적어 두는 것도 좋습니다.",
+      `- **AI 목소리 사용 안내**: 나레이션은 AI 음성(${u.voiceLicense?.provider ?? "AI"})입니다. 업로드 화면에 "AI로 만들었거나 변형한 콘텐츠"를 표시하는 항목이 있으면, 각 플랫폼의 현재 정책을 확인하고 해당하면 표시하세요. 설명란에 "AI 음성 사용"이라고 적어 두는 것도 좋습니다.`,
     );
   }
   out.push(

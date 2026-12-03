@@ -28,3 +28,12 @@ workspace/references/
 # 사용자가 만든 템플릿(개인 작업물). 기본 템플릿은 engine/src/template.ts 안에 있음
 workspace/templates/*
 !workspace/templates/.gitkeep
+
+# 앱 화면 확인용 캡처
+.snapshots/
+
+# 목소리 목록·샘플·Google 사용량(개인 기록)
+workspace/목소리-샘플/
+workspace/voices*.json
+workspace/google-tts-usage.json
+workspace/.preview*.mp3

@@ -13,7 +13,9 @@ import { generateStoryboard } from "./storyboard.js";
 import { BUILTIN_IDS, describeTemplate, listTemplates, loadTemplate, parseTemplate, projectTemplate, saveTemplate, templateFile } from "./template.js";
 import { makeTemplate } from "./template-make.js";
 import { makeUploadPackage } from "./upload.js";
-import { listVoices, listen, narrate, previewVoice, setProjectVoice } from "./voice.js";
+import { listGoogleVoices, previewGoogleVoice } from "./tts-google.js";
+import { listTypecastVoices } from "./tts-typecast.js";
+import { listVoices, listen, narrate, previewVoice, setGoogleVoice, setProjectVoice, setTypecastVoice } from "./voice.js";
 
 const argv = process.argv.slice(2);
 const autoYes = argv.includes("--yes");
@@ -120,6 +122,31 @@ async function main() {
     case "voices": {
       // npm run voices                → 목록 보기
       // npm run voices -- 3           → 3번 목소리 미리 듣기
+      // npm run voices -- google      → Google 한국어 목소리(무료 한도·상업 사용 가능)
+      // npm run voices -- google 3    → 3번 미리 듣기(한국어 샘플, 약 30자 사용)
+      if (rest[0] === "typecast") {
+        // npm run voices -- typecast   → 타입캐스트 한국어 나레이션 목소리 목록(무료로 조회)
+        const list = await listTypecastVoices();
+        console.log("🎙  타입캐스트 한국어 목소리 (쇼츠·다큐·설명·뉴스 용도)\n");
+        for (const v of list) console.log(`  ${String(v.no).padStart(3)}. ${v.name} — ${v.gender} · ${v.age} · ${v.uses}`);
+        console.log('\n   고르기: npm run voice -- "프로젝트 이름" typecast 번호');
+        console.log("   ※ 무료 요금제 음성은 업로드 불가. 올릴 영상은 Lite(월 $15) 이상에서 만들어야 합니다.");
+        return;
+      }
+      if (rest[0] === "google") {
+        const n = rest[1];
+        if (n) {
+          const v = await previewGoogleVoice(Number(n));
+          console.log(`🔊 ${v.no}번 ${v.name}(${v.gender}) 한국어 샘플을 재생했습니다.`);
+          return;
+        }
+        const list = await listGoogleVoices();
+        console.log("🎙  Google 한국어 목소리 (Chirp 3: HD · 월 100만 자 무료 · 상업 사용 가능)\n");
+        for (const v of list) console.log(`  ${String(v.no).padStart(2)}. ${v.name} — ${v.gender}`);
+        console.log('\n   미리 듣기: npm run voices -- google 번호');
+        console.log('   고르기:   npm run voice -- "프로젝트 이름" google 번호');
+        return;
+      }
       const [num] = rest;
       if (num) {
         const v = await previewVoice(Number(num));
@@ -139,6 +166,24 @@ async function main() {
     }
     case "voice": {
       // npm run voice -- "프로젝트 이름" 3 [빠르기]
+      if (rest[1] === "typecast") {
+        // npm run voice -- "프로젝트 이름" typecast 번호|tc_아이디 [빠르기]
+        const [name, , ref, tspeed] = rest;
+        if (!name || !ref) throw new Error('예: npm run voice -- "육아템 추천" typecast 12');
+        const v = setTypecastVoice(findProject(name), ref, tspeed ? Number(tspeed) : undefined);
+        console.log(`✅ 목소리를 "${v.name}"(빠르기 ${v.settings.speed})으로 정했습니다.`);
+        console.log(`   다음: npm run narrate -- "${name}"`);
+        return;
+      }
+      if (rest[1] === "google") {
+        // npm run voice -- "프로젝트 이름" google 3 [빠르기]
+        const [name, , gnum, gspeed] = rest;
+        if (!name || !gnum) throw new Error('예: npm run voice -- "육아템 추천" google 3');
+        const v = setGoogleVoice(findProject(name), Number(gnum), gspeed ? Number(gspeed) : undefined);
+        console.log(`✅ 목소리를 "${v.name}"(빠르기 ${v.settings.speed})으로 정했습니다. 상업 사용 가능 · 월 100만 자 무료`);
+        console.log(`   다음: npm run narrate -- "${name}"`);
+        return;
+      }
       const [name, num, speed] = rest;
       if (!name || !num) throw new Error('예: npm run voice -- "육아템 추천" 3   (빠르기 바꾸기: 끝에 1.1)');
       const v = await setProjectVoice(findProject(name), Number(num), speed ? Number(speed) : undefined);
@@ -448,8 +493,8 @@ async function main() {
       console.log("\n✅ 업로드 패키지를 만들었습니다.\n");
       u.titles.forEach((t, i) => console.log(`   제목 ${i + 1}: ${t.text}`));
       console.log(`   해시태그: ${u.hashtags.join(" ")}`);
-      if (u.voiceUsed && u.tier === "free") {
-        console.log("   ⛔ AI 목소리가 무료 요금제로 만들어져 이대로 올리면 안 됩니다. 자세한 내용은 06_upload.md 참고");
+      if (u.voiceUsed && u.voiceLicense && !u.voiceLicense.ok) {
+        console.log(`   ⛔ AI 목소리 ${u.voiceLicense.bad.length}문장이 상업 사용 불가로 만들어져 이대로 올리면 안 됩니다. 06_upload.md 참고`);
       }
       console.log(`\n   전체 보기(복사해서 쓰기): ${path.join(dir, "06_upload.md")}`);
       if (u.coverImage) console.log(`   커버 이미지: ${u.coverImage}`);
