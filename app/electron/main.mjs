@@ -6,6 +6,7 @@ import path from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { KEYS, engineEnv, importFromEnv, keyStatus, removeKey, setKey } from "./keys.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", ".."); // AetherCut 폴더
@@ -18,6 +19,28 @@ const PEAKS_PER_SEC = 100;
 const ENGINE = path.join(ROOT, "engine");
 const WORKSPACE = path.join(ROOT, "workspace");
 const APPROVE_MARK = "@@AETHER_APPROVE"; // engine/src/claude.ts 와 같은 값
+const ENV_FILE = path.join(ROOT, ".env");
+const SETTINGS = path.join(WORKSPACE, "settings.json"); // engine/src/settings.ts 와 같은 파일
+
+// ── 4-3 설정(비밀 아닌 값): 월 AI 한도·새 프로젝트 기본값
+function readSettings() {
+  return readJson(SETTINGS) ?? {};
+}
+function saveSettings(next) {
+  const limit = next?.monthLimitKrw;
+  const d = next?.defaults ?? {};
+  const clean = {
+    monthLimitKrw: Number.isFinite(limit) && limit > 0 ? Math.round(limit) : null,
+    defaults: {
+      ...(["vlog", "minimal", "punchy"].includes(d.preset) ? { preset: d.preset } : {}),
+      ...(typeof d.voice === "boolean" ? { voice: d.voice } : {}),
+      ...(d.voiceProfile && typeof d.voiceProfile === "object" ? { voiceProfile: d.voiceProfile } : {}),
+    },
+  };
+  fs.mkdirSync(WORKSPACE, { recursive: true });
+  fs.writeFileSync(SETTINGS, JSON.stringify(clean, null, 2) + "\n");
+  return clean;
+}
 
 // 프로젝트 폴더의 영상·음성을 화면에서 재생하기 위한 전용 주소(aether-media://project/폴더/파일)
 protocol.registerSchemesAsPrivileged([
@@ -205,7 +228,7 @@ function runEngine(sender, args) {
   const id = Date.now();
   const child = spawn(process.execPath, [path.join(ENGINE, "node_modules", "tsx", "dist", "cli.mjs"), "src/cli.ts", ...args], {
     cwd: ENGINE,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", AETHER_APP: "1", FORCE_COLOR: "0", NO_COLOR: "1" },
+    env: { ...process.env, ...engineEnv(), ELECTRON_RUN_AS_NODE: "1", AETHER_APP: "1", FORCE_COLOR: "0", NO_COLOR: "1" },
     stdio: ["pipe", "pipe", "pipe"],
   });
   job = { id, child, sender, recent: [] };
@@ -313,6 +336,16 @@ app.whenReady().then(() => {
   ipcMain.handle("projects:list", () => listProjects());
   ipcMain.handle("project:load", (_e, dir) => loadProject(String(dir)));
   ipcMain.handle("usage:month", () => monthSpendKrw());
+  ipcMain.handle("settings:get", () => readSettings());
+  ipcMain.handle("settings:save", (_e, next) => saveSettings(next));
+  ipcMain.handle("keys:status", () => keyStatus(ENV_FILE));
+  ipcMain.handle("keys:set", (_e, name, value) => setKey(String(name), value));
+  ipcMain.handle("keys:remove", (_e, name) => removeKey(String(name)));
+  ipcMain.handle("keys:import", () => importFromEnv(ENV_FILE));
+  ipcMain.handle("keys:open", (_e, name) => {
+    const k = KEYS.find((x) => x.name === name);
+    if (k?.url) void shell.openExternal(k.url);
+  });
   ipcMain.handle("timeline:save", (_e, dir, data) => saveTimeline(String(dir), data));
   ipcMain.handle("audio:peaks", (_e, dir, rel) => audioPeaks(dir, rel));
   ipcMain.handle("engine:run", (e, args) => runEngine(e.sender, args));

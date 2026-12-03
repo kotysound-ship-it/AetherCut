@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PROJECTS_DIR } from "./paths.js";
+import { applyDefaults } from "./settings.js";
 import { DEFAULT_SPEC } from "./spec.js";
 
 const STAGE_FILES: Record<string, string> = {
@@ -44,12 +45,13 @@ export function createProject(name: string): { dir: string; created: boolean } {
   for (const [file, body] of Object.entries(STAGE_FILES)) {
     fs.writeFileSync(path.join(dir, file), body);
   }
-  const meta = {
+  // 설정 창에서 정한 기본 스타일·목소리를 넣는다(4-3)
+  const meta = applyDefaults({
     name: name.trim(),
     createdAt: new Date().toISOString(),
     stage: 1,
     spec: DEFAULT_SPEC,
-  };
+  });
   fs.writeFileSync(path.join(dir, "project.json"), JSON.stringify(meta, null, 2) + "\n");
   return { dir, created: true };
 }

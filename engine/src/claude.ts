@@ -5,6 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 import { ENGINE_DIR, WORKSPACE_DIR } from "./paths.js";
+import { readSettings } from "./settings.js";
 
 export const MODEL = "claude-opus-5-5";
 // 달러 기준 요금(100만 토큰당). 토큰 = AI가 글을 세는 단위, 한글 1~2글자 ≈ 1토큰.
@@ -49,7 +50,19 @@ export async function confirmCost(opts: {
   console.log(`\n💰 ${opts.what} — Claude API(유료) 호출 예상 비용`);
   console.log(`   보통 ${money(low)} ~ ${money(high)}`);
   console.log(`   최대 ${money(max)} (이 이상은 나오지 않음)`);
-  console.log(`   이번 달 지금까지 사용: ${money(monthSpend())}\n`);
+  const spent = monthSpend();
+  console.log(`   이번 달 지금까지 사용: ${money(spent)}`);
+  // 4-3 월 사용 한도: 보통 비용 상한까지 써도 한도를 넘으면 묻지 않고 멈춘다(--yes 여도)
+  const limit = readSettings().monthLimitKrw;
+  if (limit && limit > 0) {
+    const toKrw = (d: number) => Math.round(d * KRW_PER_USD);
+    console.log(`   이번 달 한도: ${limit.toLocaleString()}원 (남은 금액 약 ${Math.max(0, limit - toKrw(spent)).toLocaleString()}원)\n`);
+    if (toKrw(spent + high) > limit) {
+      console.log(`⛔ 이번 달 AI 사용 한도(${limit.toLocaleString()}원)를 넘을 수 있어 진행하지 않습니다. 비용은 나가지 않았습니다.`);
+      console.log("   한도를 바꾸려면 앱의 설정(톱니바퀴)에서 고쳐 주세요.");
+      return false;
+    }
+  } else console.log("");
   return askYes(opts.autoYes);
 }
 

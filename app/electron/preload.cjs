@@ -7,6 +7,14 @@ contextBridge.exposeInMainWorld("aether", {
   monthSpend: () => ipcRenderer.invoke("usage:month"),
   audioPeaks: (dir, rel) => ipcRenderer.invoke("audio:peaks", dir, rel),
   saveTimeline: (dir, data) => ipcRenderer.invoke("timeline:save", dir, data),
+  // 4-3 설정
+  getSettings: () => ipcRenderer.invoke("settings:get"),
+  saveSettings: (s) => ipcRenderer.invoke("settings:save", s),
+  keyStatus: () => ipcRenderer.invoke("keys:status"),
+  setKey: (name, value) => ipcRenderer.invoke("keys:set", name, value),
+  removeKey: (name) => ipcRenderer.invoke("keys:remove", name),
+  importKeys: () => ipcRenderer.invoke("keys:import"),
+  openKeyPage: (name) => ipcRenderer.invoke("keys:open", name),
   // 4-2 엔진 실행
   run: (args) => ipcRenderer.invoke("engine:run", args),
   answer: (id, yes) => ipcRenderer.invoke("engine:answer", id, yes),

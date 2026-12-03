@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { media, sec, type Project, type ProjectSummary } from "./types";
 import { Timeline } from "./Timeline";
 import { StepView } from "./StepView";
+import { SettingsModal } from "./Settings";
 import { EngineProvider, RunPanel, useEngine } from "./engine";
 
 const STEP_HINT: Record<string, string> = {
@@ -69,6 +70,8 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState(0);
   const [spend, setSpend] = useState(0);
+  const [limit, setLimit] = useState<number | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -82,6 +85,7 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
       if (focusNewest) onFocused();
     });
     window.aether.monthSpend().then(setSpend);
+    window.aether.getSettings().then((st) => setLimit(st.monthLimitKrw ?? null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey]);
   const firstLoad = useRef<string | null>(null);
@@ -171,15 +175,16 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
           </svg>
         </button>
         <div className="top-right">
-          <span className="spend" title="이번 달 Claude API 사용 금액(실제 기록)">
+          <span className={`spend ${limit && spend / limit > 0.8 ? "near" : ""}`} title="이번 달 Claude API 사용 금액(실제 기록) · 한도는 설정에서">
             <span className="dot" />
             이번 달 AI <b>{spend.toLocaleString()}원</b>
+            {limit ? <em> / {limit.toLocaleString()}원</em> : null}
           </span>
           <button className="btn soft" disabled title="4-4에서 연결합니다">
             {Icon.spark}
             AI 도우미
           </button>
-          <button className="btn icon" disabled title="설정 · 4-3에서 연결합니다" aria-label="설정">
+          <button className="btn icon" title="설정 · API 키·사용 한도·기본값" aria-label="설정" onClick={() => setSettingsOpen(true)}>
             {Icon.gear}
           </button>
         </div>
@@ -310,6 +315,17 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
           </dl>
         ) : null}
       </aside>
+
+      {settingsOpen ? (
+        <SettingsModal
+          project={project}
+          spend={spend}
+          onClose={() => {
+            setSettingsOpen(false);
+            window.aether.getSettings().then((st) => setLimit(st.monthLimitKrw ?? null));
+          }}
+        />
+      ) : null}
 
       {newOpen ? (
         <div className="modal-bg" onClick={() => setNewOpen(false)}>

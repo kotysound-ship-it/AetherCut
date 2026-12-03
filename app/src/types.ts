@@ -68,6 +68,11 @@ export type TypecastVoice = { no: number; id: string; name: string; gender: stri
 export type GoogleVoice = { no: number; id: string; name: string; gender: string };
 export type TemplateInfo = { id: string; name: string; kind: string; error?: string };
 export type ResearchCandidate = { topic: string; angle: string; score: number; why: string; saturated: boolean; differentiation?: string; shooting?: string };
+export type Settings = {
+  monthLimitKrw?: number | null;
+  defaults?: { preset?: "vlog" | "minimal" | "punchy"; voice?: boolean; voiceProfile?: Project["meta"]["voice"] | null };
+};
+export type KeyInfo = { name: string; label: string; use: string; url?: string; important?: boolean; where: "keychain" | "env" | "none"; tail: string };
 export type EngineMsg = { id: number; line?: string; stream?: "out" | "err"; lines?: string[]; code?: number };
 
 declare global {
@@ -78,6 +83,13 @@ declare global {
       monthSpend(): Promise<number>;
       audioPeaks(dir: string, rel: string): Promise<{ rate: number; peaks: number[] }>;
       saveTimeline(dir: string, data: TimelineEdit | null): Promise<boolean>;
+      getSettings(): Promise<Settings>;
+      saveSettings(s: Settings): Promise<Settings>;
+      keyStatus(): Promise<KeyInfo[]>;
+      setKey(name: string, value: string): Promise<void>;
+      removeKey(name: string): Promise<void>;
+      importKeys(): Promise<number>;
+      openKeyPage(name: string): Promise<void>;
       run(args: string[]): Promise<number>;
       answer(id: number, yes: boolean): Promise<void>;
       cancel(id: number): Promise<void>;
