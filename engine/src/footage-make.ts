@@ -242,6 +242,7 @@ export async function makeFromFootage(projectDir: string, opts: FootageMakeOpts)
         text_overlay: c.text_overlay,
         subtitle,
         highlight: l.highlight,
+        clipSpan: Math.round(len * 100) / 100, // 고른 구간 길이(나레이션을 넣어도 이 길이는 지킨다)
       } as Cut);
       picks.push({
         cut: idx,

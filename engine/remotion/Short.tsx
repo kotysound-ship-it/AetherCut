@@ -22,13 +22,30 @@ export type ShortCut = {
   transition: string;
   overlay: string;
   sound?: number; // 촬영본 원본 소리 크기(0~1). 없으면 소리 끔
+  cut?: number; // 어느 컷의 영상(broll.json)인지. 없으면 index 와 같음(4-2b 나누기·순서 바꾸기 뒤에는 다름)
+  from?: number; // 원본 영상에서 실제로 쓴 시작 위치(초) — 앱 타임라인 편집용 기록
 };
+/** 말하는 구간 [시작, 끝](초). 이 구간에서는 촬영본 원본 소리를 duckTo 만큼 줄이고, 말 없는 틈에는 원래 크기로 키운다. */
+export type Speech = { spans: [number, number][]; duckTo: number };
+
+/** t초의 원본 소리 배율: 말하는 중이면 duckTo, 말 앞뒤 0.25초에 걸쳐 부드럽게 오르내림 */
+export function duckGain(t: number, speech: Speech | null | undefined): number {
+  if (!speech) return 1;
+  const RAMP = 0.25;
+  let g = 1;
+  for (const [s, e] of speech.spans) {
+    const d = Math.max(s - t, t - e, 0);
+    g = Math.min(g, speech.duckTo + (1 - speech.duckTo) * Math.min(1, d / RAMP));
+  }
+  return g;
+}
 export type ShortLine = {
   start: number;
   end: number; // 자막이 사라지는 시각(다음 문장 시작 직전)
   audio: string | null; // null = 목소리 없음(자막만)
   subtitle: string[]; // 줄바꿈된 자막
   highlight: string;
+  voiceSec?: number; // 목소리(또는 읽는 시간) 길이. 앱 타임라인이 자막을 이보다 짧게 줄이지 못하게 쓴다
 };
 export type Title = { main: string; sub: string; tag?: string }; // tag: "Vlog" 같은 영문 장식 글자
 export type Bgm = { src: string; volume: number };
@@ -40,6 +57,7 @@ export type ShortProps = {
   title: Title | null; // 있으면 첫 문장 동안 자막 대신 큰 제목을 띄운다
   bgm: Bgm | null;
   style: Style;
+  speech?: Speech | null;
 };
 
 export const shortDefaults: ShortProps = {
@@ -76,7 +94,7 @@ const Txt: React.FC<{ text: string }> = ({ text }) => (
   </>
 );
 
-const CutView: React.FC<{ cut: ShortCut; frames: number; style: Style }> = ({ cut, frames, style }) => {
+const CutView: React.FC<{ cut: ShortCut; frames: number; style: Style; speech?: Speech | null }> = ({ cut, frames, style, speech }) => {
   const frame = useCurrentFrame();
   const { fps, width } = useVideoConfig();
   const slow = interpolate(frame, [0, frames], [1, 1 + style.kenBurns], { extrapolateRight: "clamp" });
@@ -98,7 +116,7 @@ const CutView: React.FC<{ cut: ShortCut; frames: number; style: Style }> = ({ cu
         <OffthreadVideo
           src={staticFile(cut.src)}
           muted={!cut.sound}
-          volume={cut.sound ?? 0}
+          volume={(f) => (cut.sound ?? 0) * duckGain(cut.start + f / fps, speech)}
           style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${scale})` }}
         />
       ) : null}
@@ -318,7 +336,7 @@ const Music: React.FC<{ bgm: Bgm }> = ({ bgm }) => {
   );
 };
 
-export const Short: React.FC<ShortProps> = ({ cuts, lines, title, bgm, style }) => {
+export const Short: React.FC<ShortProps> = ({ cuts, lines, title, bgm, style, speech }) => {
   const { fps, durationInFrames } = useVideoConfig();
   return (
     <AbsoluteFill style={{ backgroundColor: "#000" }}>
@@ -329,7 +347,7 @@ export const Short: React.FC<ShortProps> = ({ cuts, lines, title, bgm, style }) 
         const frames = Math.max(1, to - from);
         return (
           <Sequence key={`cut-${c.index}`} from={from} durationInFrames={frames} layout="none">
-            <CutView cut={c} frames={frames} style={style} />
+            <CutView cut={c} frames={frames} style={style} speech={speech} />
             {style.bigOverlay && c.overlay ? <BigOverlay text={c.overlay} style={style} /> : null}
           </Sequence>
         );

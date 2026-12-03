@@ -522,9 +522,22 @@ export function retimeStoryboard(projectDir: string, n: Narration): Storyboard |
   if (!fs.existsSync(file)) return null;
   const board = JSON.parse(fs.readFileSync(file, "utf8")) as Storyboard;
   let t = 0;
+  // 촬영본으로 짠 영상(1-14)은 고른 구간 길이를 지키고, 말이 더 길 때만 그 문장 컷들을 늘린다.
+  const fromFootage = (board as Storyboard & { source?: string }).source === "footage";
   for (const l of n.lines) {
     const cuts = board.cuts.filter((c) => c.line === l.line);
     const span = l.duration + (l.line < n.lines.length ? n.gap : 0);
+    const own = cuts.map((c) => (c as { clipSpan?: number }).clipSpan ?? 0);
+    const ownTotal = own.reduce((s, v) => s + v, 0);
+    if (fromFootage && ownTotal > 0) {
+      const k = Math.max(1, span / ownTotal);
+      cuts.forEach((c, i) => {
+        c.start = Math.round(t * 100) / 100;
+        t += own[i]! * k;
+        c.end = Math.round(t * 100) / 100;
+      });
+      continue;
+    }
     cuts.forEach((c, k) => {
       c.start = Math.round((t + (span * k) / cuts.length) * 100) / 100;
       c.end = Math.round((t + (span * (k + 1)) / cuts.length) * 100) / 100;
