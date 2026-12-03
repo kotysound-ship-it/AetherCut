@@ -1,158 +1,615 @@
-import { useState } from "react";
-import { media, type Project } from "./types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AskRow, useEngine } from "./engine";
+import { media, sec, type GoogleVoice, type Project, type ResearchCandidate, type TemplateInfo, type TypecastVoice } from "./types";
 
 type Props = { stepKey: string; project: Project; selectedCut: number | null; onSelectCut: (index: number) => void };
 
-/** 단계별 작업 화면. 4-1에서는 스크립트·스토리보드·소스·업로드를 실제 데이터로 보여 주고, 나머지는 4-2에서 채운다. */
+/** 단계별 작업 화면. 4-2: 각 단계에서 엔진을 직접 실행(유료 단계는 승인 창을 거친다). */
 export function StepView({ stepKey, project, selectedCut, onSelectCut }: Props) {
-  if (stepKey === "storyboard") return <Storyboard project={project} selectedCut={selectedCut} onSelectCut={onSelectCut} />;
+  if (stepKey === "research") return <ResearchView project={project} />;
+  if (stepKey === "reference") return <ReferenceView project={project} />;
   if (stepKey === "script") return <ScriptView project={project} />;
-  if (stepKey === "source") return <SourceView project={project} />;
-  if (stepKey === "upload") return <UploadView project={project} />;
+  if (stepKey === "storyboard") return <Storyboard project={project} selectedCut={selectedCut} onSelectCut={onSelectCut} />;
+  if (stepKey === "source") return <SourceView project={project} selectedCut={selectedCut} />;
   if (stepKey === "edit") return <EditView project={project} />;
+  if (stepKey === "upload") return <UploadView project={project} />;
+  return null;
+}
+
+function Section({ title, note, children, right }: { title: string; note?: string; children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div className="empty">
-      이 단계 화면은 4-2에서 만듭니다.
-      <br />
-      지금은 터미널 엔진으로 진행한 결과만 확인할 수 있어요.
-    </div>
+    <section className="sect">
+      <div className="sect-head">
+        <div>
+          <h3>{title}</h3>
+          {note ? <p>{note}</p> : null}
+        </div>
+        {right}
+      </div>
+      {children}
+    </section>
   );
 }
 
-function Storyboard({ project, selectedCut, onSelectCut }: Omit<Props, "stepKey">) {
-  const board = project.storyboard;
-  if (!board) return <div className="empty">아직 스토리보드가 없습니다.</div>;
-  const picks = new Map((project.broll ?? []).map((p) => [p.cut, p]));
-  const rendered = new Map((project.props?.cuts ?? []).map((c) => [c.index, c]));
-  const missing = board.cuts.filter((c) => !picks.has(c.index)).length;
+const Paid = () => <span className="chip paid">유료 · 승인 후</span>;
+const Free = () => <span className="chip ok">무료</span>;
+const PlayIcon = ({ pause }: { pause?: boolean }) => (
+  <svg viewBox="0 0 16 16" aria-hidden>
+    {pause ? <path d="M4.5 3h2.4v10H4.5zM9.1 3h2.4v10H9.1z" className="fill" /> : <path d="M5 3.2v9.6L12.8 8z" className="fill" />}
+  </svg>
+);
+
+// ① 소재
+function ResearchView({ project }: { project: Project }) {
+  const { start } = useEngine();
+  const [keyword, setKeyword] = useState("");
+  const [cands, setCands] = useState<ResearchCandidate[] | null>(null);
+  const folder = (k: string) => k.normalize("NFC").replace(/[/\\:*?"<>|]/g, " ").replace(/\s+/g, " ").trim().replace(/ /g, "-");
+  const load = async (k: string) => {
+    const r = await window.aether.workspaceJson<{ candidates: ResearchCandidate[] }>(`research/${folder(k)}/research.json`);
+    setCands(r?.candidates ?? []);
+  };
   return (
     <>
-      <div className="stats">
-        <span>
-          컷 <b>{board.cuts.length}</b>
-        </span>
-        <span>
-          영상 맞음 <b className="ok">{board.cuts.length - missing}</b>
-        </span>
-        <span>
-          비어 있음 <b className="warn">{missing}</b>
-        </span>
-        <span className="muted">비어 있는 컷은 렌더할 때 앞 컷 영상이 이어집니다</span>
-      </div>
-      <div className="cuts">
-        {board.cuts.map((c) => {
-          const pick = picks.get(c.index);
-          const src = rendered.get(c.index)?.src;
-          return (
-            <button
-              key={c.index}
-              className={`cut ${selectedCut === c.index ? "sel" : ""}`}
-              onClick={() => onSelectCut(c.index)}
-              ref={(el) => {
-                if (el && selectedCut === c.index) el.scrollIntoView({ block: "nearest" });
-              }}
-            >
-              <div className="thumb">
-                {src ? <video src={`${media(project.dir, src)}#t=0.6`} preload="metadata" muted /> : <div className="no-video">영상 없음</div>}
-                <span className="dur">{(c.end - c.start).toFixed(1)}초</span>
-              </div>
-              <div className="cut-body">
-                <div className="cut-head">
-                  <b>컷 {c.index}</b>
-                  {pick ? <span className="chip ok">{pick.lowRes ? "맞음 · 화질 낮음" : "맞음"}</span> : <span className="chip warn">영상 없음</span>}
+      <Section title="뜨는 소재 찾기" note="YouTube에서 최근 영상을 모아 구독자 대비 조회수가 높은 소재를 정리합니다." right={<Paid />}>
+        <AskRow
+          placeholder="검색어 (예: 자취 요리)"
+          button="소재 조사"
+          primary
+          required
+          onRun={async (k) => {
+            setKeyword(k);
+            if (await start(["research", k], `소재 조사 · ${k}`)) await load(k);
+          }}
+        />
+        <AskRow
+          placeholder="이미 조사한 검색어 다시 보기"
+          button="불러오기"
+          required
+          onRun={(k) => {
+            setKeyword(k);
+            void load(k);
+          }}
+        />
+      </Section>
+      {cands ? (
+        <Section title={cands.length ? `후보 소재 ${cands.length}개` : "조사 결과가 없습니다"} note="고르면 그 소재로 프로젝트가 만들어집니다(이미 있으면 조사 내용만 넣음).">
+          <div className="cand-list">
+            {cands.map((c, i) => (
+              <div key={i} className="cand">
+                <div className="cand-head">
+                  <b>
+                    {i + 1}. {c.topic}
+                  </b>
+                  <span className={`chip ${c.saturated ? "warn" : "ok"}`}>
+                    {c.score}점{c.saturated ? " · 포화" : ""}
+                  </span>
                 </div>
-                <p className="sub">{c.subtitle.join(" ")}</p>
-                <p className="vis">{c.visual}</p>
+                <p>{c.angle}</p>
+                {c.differentiation ? <p className="muted-p">차별화: {c.differentiation}</p> : null}
+                <button className="btn sm" onClick={() => void start(["choose", keyword, String(i + 1)], `소재 정하기 · ${c.topic}`)}>
+                  이 소재로 정하기
+                </button>
               </div>
-            </button>
+            ))}
+          </div>
+        </Section>
+      ) : null}
+      {project.research ? (
+        <Section title="이 프로젝트의 조사 내용">
+          <pre className="doc">{project.research}</pre>
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+// ② 레퍼런스(템플릿)
+function ReferenceView({ project }: { project: Project }) {
+  const { start, busy } = useEngine();
+  const [list, setList] = useState<TemplateInfo[]>([]);
+  useEffect(() => {
+    void (async () => {
+      const have = await window.aether.workspaceJson<TemplateInfo[]>("templates-index.json");
+      if (have) return setList(have);
+      if (await start(["templates"], "템플릿 목록 불러오기")) setList((await window.aether.workspaceJson<TemplateInfo[]>("templates-index.json")) ?? []);
+    })();
+  }, [start]);
+  return (
+    <Section
+      title="템플릿 고르기"
+      note="템플릿은 구성·컷 길이·자막 모양·목소리 사용 여부를 정합니다. 레퍼런스 영상으로 새 템플릿을 만드는 기능은 아직 터미널(npm run rea → template-make)에서 씁니다."
+      right={<Free />}
+    >
+      <div className="opt-list">
+        {list.map((t) => {
+          const on = project.meta.template === t.id;
+          return (
+            <div key={t.id} className={`opt ${on ? "on" : ""}`}>
+              <div>
+                <b>{t.name}</b>
+                <small>
+                  {t.id} · {t.kind}
+                  {t.error ? " · 형식 오류" : ""}
+                </small>
+              </div>
+              {on ? (
+                <span className="chip ok">적용됨</span>
+              ) : (
+                <button className="btn sm" disabled={busy || Boolean(t.error)} onClick={() => void start(["use-template", project.dir, t.id], `템플릿 적용 · ${t.name}`)}>
+                  적용
+                </button>
+              )}
+            </div>
           );
         })}
       </div>
-    </>
+      {project.meta.template ? (
+        <button className="btn ghost sm" disabled={busy} onClick={() => void start(["use-template", project.dir, "해제"], "템플릿 해제")}>
+          템플릿 없이 진행
+        </button>
+      ) : null}
+    </Section>
   );
 }
 
+// ③ 스크립트
 function ScriptView({ project }: { project: Project }) {
+  const { start, busy } = useEngine();
   const s = project.script;
   const [shown, setShown] = useState(s ? s.selected - 1 : 0);
-  if (!s) return <div className="empty">아직 스크립트가 없습니다.</div>;
-  const v = s.versions[shown];
+  useEffect(() => setShown(s?.selected ? s.selected - 1 : 0), [s]);
+  const v = s?.versions[shown];
   return (
     <>
-      <div className="tabs" role="tablist">
-        {s.versions.map((x, i) => (
-          <button key={i} role="tab" aria-selected={i === shown} className={`tab ${i === shown ? "on" : ""}`} onClick={() => setShown(i)}>
-            {i + 1}안 · {x.label} {i + 1 === s.selected ? <span className="chip ok">선택됨</span> : null}
-          </button>
-        ))}
-      </div>
-      <ol className="lines">
-        {v?.lines.map((l, i) => (
-          <li key={i}>
-            <span className="sec">{l.section === "hook" ? "훅" : l.section === "cta" ? "마무리" : "본문"}</span>
-            <span>{l.text}</span>
-          </li>
-        ))}
-      </ol>
+      <Section title={s ? "스크립트 다시 만들기" : "스크립트 만들기"} note="3가지 버전을 만듭니다. 원하는 방향이 있으면 적어 주세요." right={<Paid />}>
+        <AskRow
+          placeholder="추가 요청 (선택) · 예: 더 짧게, 숫자로 시작"
+          button={s ? "다시 만들기" : "만들기"}
+          primary={!s}
+          onRun={(r) => void start(["script", project.dir, ...(r ? [r] : [])], "스크립트 만들기")}
+        />
+      </Section>
+      {s ? (
+        <>
+          <div className="tabs" role="tablist">
+            {s.versions.map((x, i) => (
+              <button key={i} role="tab" aria-selected={i === shown} className={`tab ${i === shown ? "on" : ""}`} onClick={() => setShown(i)}>
+                {i + 1}안 · {x.label} {i + 1 === s.selected ? <span className="chip ok">선택됨</span> : null}
+              </button>
+            ))}
+          </div>
+          <ol className="lines">
+            {v?.lines.map((l, i) => (
+              <li key={i}>
+                <span className="sec">{l.section === "hook" ? "훅" : l.section === "cta" ? "마무리" : "본문"}</span>
+                <span>{l.text}</span>
+              </li>
+            ))}
+          </ol>
+          {shown + 1 !== s.selected ? (
+            <div className="row-end">
+              <button className="btn primary" disabled={busy} onClick={() => void start(["pick", project.dir, String(shown + 1)], `${shown + 1}안으로 정하기`)}>
+                {shown + 1}안으로 정하기
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
     </>
   );
 }
 
-function SourceView({ project }: { project: Project }) {
+// ④ 스토리보드
+function Storyboard({ project, selectedCut, onSelectCut }: Omit<Props, "stepKey">) {
+  const { start } = useEngine();
+  const board = project.storyboard;
+  const picks = new Map((project.broll ?? []).map((p) => [p.cut, p]));
+  const rendered = new Map((project.props?.cuts ?? []).map((c) => [c.index, c]));
+  const missing = board ? board.cuts.filter((c) => !picks.has(c.index)).length : 0;
+  return (
+    <>
+      <Section title={board ? "스토리보드 다시 만들기" : "스토리보드 만들기"} note="고른 스크립트로 컷별 화면·시간·자막을 짭니다." right={<Paid />}>
+        <AskRow
+          placeholder="추가 요청 (선택) · 예: 컷을 더 빠르게"
+          button={board ? "다시 만들기" : "만들기"}
+          primary={!board}
+          onRun={(r) => void start(["storyboard", project.dir, ...(r ? [r] : [])], "스토리보드 만들기")}
+        />
+      </Section>
+      {board ? (
+        <>
+          <div className="stats">
+            <span>
+              컷 <b>{board.cuts.length}</b>
+            </span>
+            <span>
+              영상 맞음 <b className="ok">{board.cuts.length - missing}</b>
+            </span>
+            <span>
+              비어 있음 <b className="warn">{missing}</b>
+            </span>
+            <span className="muted">비어 있는 컷은 렌더할 때 앞 컷 영상이 이어집니다</span>
+          </div>
+          <div className="cuts">
+            {board.cuts.map((c) => {
+              const pick = picks.get(c.index);
+              const src = rendered.get(c.index)?.src ?? null;
+              return (
+                <button
+                  key={c.index}
+                  className={`cut ${selectedCut === c.index ? "sel" : ""}`}
+                  onClick={() => onSelectCut(c.index)}
+                  ref={(el) => {
+                    if (el && selectedCut === c.index) el.scrollIntoView({ block: "nearest" });
+                  }}
+                >
+                  <div className="thumb">
+                    {src ? <video src={`${media(project.dir, src)}#t=0.6`} preload="metadata" muted /> : <div className="no-video">영상 없음</div>}
+                    <span className="dur">{(c.end - c.start).toFixed(1)}초</span>
+                  </div>
+                  <div className="cut-body">
+                    <div className="cut-head">
+                      <b>컷 {c.index}</b>
+                      {pick?.provider === "mine" ? (
+                        <span className="chip mine">내 영상</span>
+                      ) : pick ? (
+                        <span className="chip ok">{pick.lowRes ? "맞음 · 화질 낮음" : "맞음"}</span>
+                      ) : (
+                        <span className="chip warn">영상 없음</span>
+                      )}
+                    </div>
+                    <p className="sub">{c.subtitle.join(" ")}</p>
+                    <p className="vis">{c.visual}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+// ⑤ 소스·음성
+function SourceView({ project, selectedCut }: { project: Project; selectedCut: number | null }) {
+  const { start, busy } = useEngine();
   const picks = project.broll ?? [];
   const total = project.storyboard?.cuts.length ?? 0;
+  const voiceOn = project.meta.look?.voice !== false;
+  const n = project.narration;
+  const bad = n?.lines.filter((l) => l.commercial !== true).length ?? 0;
   return (
-    <div className="facts-grid">
-      <div className="fact">
-        <span>배경 영상</span>
-        <b>
-          {picks.length} / {total}컷
-        </b>
-        <small>Pixabay · AI 확인 후 고름</small>
+    <>
+      <MineSection project={project} />
+
+      <Section title="배경 영상(스톡)" note={`${picks.length} / ${total}컷 채워짐 · 내 영상으로 못 채운 컷을 무료 스톡(Pixabay)으로 채웁니다. 장면이 맞는지 AI가 확인합니다.`} right={<Paid />}>
+        <div className="btn-row">
+          <button className="btn primary" disabled={busy || !total} onClick={() => void start(["broll", project.dir], "배경 영상 모으기")}>
+            빠진 컷 영상 찾기
+          </button>
+          <button
+            className="btn"
+            disabled={busy || !selectedCut}
+            title={selectedCut ? "" : "스토리보드나 타임라인에서 컷을 먼저 고르세요"}
+            onClick={() => selectedCut && void start(["broll", project.dir, String(selectedCut)], `컷 ${selectedCut} 다른 영상으로`)}
+          >
+            {selectedCut ? `컷 ${selectedCut} 다른 영상으로` : "고른 컷 다른 영상으로"}
+          </button>
+        </div>
+      </Section>
+
+      <Section
+        title="AI 목소리"
+        note={voiceOn ? `지금: ${project.meta.voice?.name ?? "아직 안 고름"}${n ? ` · 나레이션 ${n.lines.length}문장` : ""}` : "이 프로젝트는 목소리 없이 자막 + 음악으로 만듭니다."}
+        right={
+          <button className="btn ghost sm" disabled={busy} onClick={() => void start([voiceOn ? "voice-off" : "voice-on", project.dir], voiceOn ? "목소리 끄기" : "목소리 켜기")}>
+            {voiceOn ? "목소리 끄기" : "목소리 켜기"}
+          </button>
+        }
+      >
+        {voiceOn ? (
+          <>
+            {n && bad > 0 ? <div className="notice warn">⛔ {bad}문장이 상업 사용 불가(무료 요금제)로 만들어졌습니다. 유료·Google 목소리로 나레이션을 다시 만들어 주세요.</div> : null}
+            {n && bad === 0 ? <div className="notice ok">✅ 모든 문장이 상업 사용 가능한 방법으로 만들어졌습니다.</div> : null}
+            <VoicePicker project={project} />
+            <div className="btn-row">
+              <button className="btn primary" disabled={busy || !project.meta.voice || !project.script?.selected} onClick={() => void start(["narrate", project.dir], "나레이션 만들기")}>
+                나레이션 만들기
+              </button>
+              <span className="muted">바뀐 문장만 새로 만듭니다(비용 절약)</span>
+            </div>
+          </>
+        ) : null}
+      </Section>
+
+      <MusicPicker project={project} />
+    </>
+  );
+}
+
+/** 1-13: 직접 촬영한 영상 넣기 → AI가 컷에 배치 */
+function MineSection({ project }: { project: Project }) {
+  const { start, busy } = useEngine();
+  const clips = project.mine ?? [];
+  const used = new Map<string, number[]>();
+  for (const p of project.broll ?? []) {
+    if (p.provider !== "mine") continue;
+    const id = clips.find((c) => c.file === p.file)?.id;
+    if (id) used.set(id, [...(used.get(id) ?? []), p.cut]);
+  }
+  const placed = [...used.values()].flat().length;
+  return (
+    <Section
+      title="내 영상"
+      note={clips.length ? `${clips.length}개 · ${placed}개 컷에 배치됨 · 직접 찍은 영상이 스톡보다 먼저 쓰입니다.` : "직접 촬영한 영상을 넣으면 AI가 장면을 보고 어울리는 컷과 구간에 배치합니다. 남는 컷만 스톡으로 채워요."}
+      right={<span className="chip ok">넣기 무료 · 배치 유료</span>}
+    >
+      <div className="btn-row">
+        <button
+          className={`btn ${clips.length ? "" : "primary"}`}
+          disabled={busy}
+          onClick={async () => {
+            const files = await window.aether.pickVideos();
+            if (files.length) void start(["footage", project.dir, ...files], `내 영상 넣기 · ${files.length}개`);
+          }}
+        >
+          영상·폴더 넣기
+        </button>
+        <button className={`btn ${clips.length ? "primary" : ""}`} disabled={busy || !clips.length || !project.storyboard} onClick={() => void start(["footage-place", project.dir], "내 영상 컷에 배치")}>
+          AI로 컷에 배치
+        </button>
+        {placed ? (
+          <button className="btn ghost sm" disabled={busy} onClick={() => void start(["footage-remove", project.dir], "내 영상 배치 모두 빼기")}>
+            배치 모두 빼기
+          </button>
+        ) : null}
       </div>
-      <div className="fact">
-        <span>화질 낮을 수 있음</span>
-        <b>{picks.filter((p) => p.lowRes).length}컷</b>
-        <small>가로 영상을 세로로 자른 경우</small>
+      {clips.length ? (
+        <>
+          <p className="sect-note">
+            촬영본만으로 영상을 만들 수도 있어요. AI가 좋은 구간을 골라 순서를 짜고 자막을 붙입니다(원본 소리 살림). 지금 스크립트·스토리보드는 새로 바뀝니다.
+          </p>
+          <AskRow
+            placeholder="원하는 분위기(선택) 예: 감동적으로, 웃기게"
+            button="촬영본으로 영상 짜기"
+            onRun={(t) => void start(["footage-make", project.dir, ...(t ? [t] : [])], "촬영본으로 영상 짜기")}
+          />
+        </>
+      ) : null}
+      {clips.length ? (
+        <div className="mine-grid">
+          {clips.map((c) => (
+            <div key={c.id} className="mine">
+              <div className="mine-frames">
+                {c.frames.slice(0, 3).map((f) => (
+                  <img key={f.file} src={media(project.dir, f.file)} alt="" />
+                ))}
+              </div>
+              <div className="mine-txt">
+                <b>
+                  {c.id} · {sec(c.duration)}
+                  {used.get(c.id) ? <span className="chip ok">컷 {used.get(c.id)!.join(", ")}</span> : null}
+                </b>
+                <small title={c.name}>{c.description ?? c.name}</small>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </Section>
+  );
+}
+
+function VoicePicker({ project }: { project: Project }) {
+  const { start, busy } = useEngine();
+  const [tab, setTab] = useState<"typecast" | "google">(project.meta.voice?.provider === "google" ? "google" : "typecast");
+  const [tc, setTc] = useState<TypecastVoice[]>([]);
+  const [gg, setGg] = useState<GoogleVoice[]>([]);
+  const [q, setQ] = useState("");
+  const [playing, setPlaying] = useState<string | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const load = async () => {
+    setTc((await window.aether.workspaceJson<TypecastVoice[]>("voices-typecast.json")) ?? []);
+    setGg((await window.aether.workspaceJson<GoogleVoice[]>("voices-google.json")) ?? []);
+  };
+  useEffect(() => {
+    void load();
+    return () => audio.current?.pause();
+  }, []);
+  const cur = project.meta.voice?.id;
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const hit = tc.filter((v) => !s || v.name.toLowerCase().includes(s) || v.uses.toLowerCase().includes(s) || v.gender === s || v.age === s);
+    return hit.sort((a, b) => Number(b.id === cur) - Number(a.id === cur)).slice(0, 60);
+  }, [tc, q, cur]);
+  const play = (id: string, url?: string) => {
+    audio.current?.pause();
+    if (!url || playing === id) return setPlaying(null);
+    audio.current = new Audio(url);
+    audio.current.onended = () => setPlaying(null);
+    void audio.current.play();
+    setPlaying(id);
+  };
+  const list = tab === "typecast" ? tc : gg;
+  return (
+    <div className="picker-box">
+      <div className="tabs small" role="tablist">
+        <button className={`tab ${tab === "typecast" ? "on" : ""}`} onClick={() => setTab("typecast")}>
+          타입캐스트 <span className="tab-note">API 요금제</span>
+        </button>
+        <button className={`tab ${tab === "google" ? "on" : ""}`} onClick={() => setTab("google")}>
+          Google <span className="tab-note">월 100만 자 무료</span>
+        </button>
       </div>
-      <div className="fact">
-        <span>목소리</span>
-        <b>{project.meta.voice ? project.meta.voice.name.split(" - ")[0] : "없음"}</b>
-        <small>{project.props?.lines.some((l) => l.audio) ? "AI 나레이션 사용" : "이 영상은 자막 + 음악만"}</small>
-      </div>
-      <div className="fact">
-        <span>배경음악</span>
-        <b>{project.meta.bgm?.title ?? "없음"}</b>
-        <small>{project.meta.bgm?.credit ?? ""}</small>
+      {!list.length ? (
+        <button className="btn sm" disabled={busy} onClick={async () => (await start(["voices", tab], "목소리 목록 불러오기")) && load()}>
+          목록 불러오기 (무료)
+        </button>
+      ) : null}
+      {tab === "typecast" && tc.length ? (
+        <input className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`이름·용도로 찾기 (${tc.length}개) · 예: 필재, 서현, Shorts, 여성`} />
+      ) : null}
+      <div className="voice-list">
+        {tab === "typecast"
+          ? shown.map((v) => (
+              <div key={v.id} className={`voice ${cur === v.id ? "on" : ""}`}>
+                <button className="play sm" aria-label="미리 듣기" disabled={!v.preview} onClick={() => play(v.id, v.preview)}>
+                  <PlayIcon pause={playing === v.id} />
+                </button>
+                <div className="voice-txt">
+                  <b>{v.name}</b>
+                  <small>
+                    {v.gender} · {v.age} · {v.uses}
+                  </small>
+                </div>
+                {cur === v.id ? (
+                  <span className="chip ok">사용 중</span>
+                ) : (
+                  <button className="btn sm" disabled={busy} onClick={() => void start(["voice", project.dir, "typecast", v.id], `목소리 정하기 · ${v.name}`)}>
+                    고르기
+                  </button>
+                )}
+              </div>
+            ))
+          : gg.map((v) => (
+              <div key={v.id} className={`voice ${cur === v.id ? "on" : ""}`}>
+                <button
+                  className="play sm"
+                  aria-label="미리 듣기"
+                  disabled={busy}
+                  title="한국어 샘플(약 30자, 무료 한도)"
+                  onClick={() => void start(["voices", "google", String(v.no)], `미리 듣기 · ${v.name}`)}
+                >
+                  <PlayIcon />
+                </button>
+                <div className="voice-txt">
+                  <b>{v.name}</b>
+                  <small>{v.gender}</small>
+                </div>
+                {cur === v.id ? (
+                  <span className="chip ok">사용 중</span>
+                ) : (
+                  <button className="btn sm" disabled={busy} onClick={() => void start(["voice", project.dir, "google", String(v.no)], `목소리 정하기 · ${v.name}`)}>
+                    고르기
+                  </button>
+                )}
+              </div>
+            ))}
       </div>
     </div>
   );
 }
 
+function MusicPicker({ project }: { project: Project }) {
+  const { start, busy } = useEngine();
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState<number | null>(null);
+  useEffect(() => () => audio.current?.pause(), []);
+  const toggle = (no: number, url: string) => {
+    audio.current?.pause();
+    if (playing === no) return setPlaying(null);
+    audio.current = new Audio(url);
+    audio.current.onended = () => setPlaying(null);
+    void audio.current.play();
+    setPlaying(no);
+  };
+  return (
+    <Section title="배경음악" note={`지금: ${project.meta.bgm?.title ?? "없음"} · Freesound의 CC0(완전 무료·출처 표기 불필요) 음악만 찾습니다.`} right={<Free />}>
+      <AskRow placeholder="분위기 검색어 (선택, 영어가 결과 많음) · 예: piano calm" button="음악 찾기" onRun={(q) => void start(["music", project.dir, ...(q ? [q] : [])], "배경음악 찾기")} />
+      {project.music?.list.length ? (
+        <div className="voice-list">
+          {project.music.list.map((m) => (
+            <div key={m.no} className={`voice ${project.meta.bgm?.title === m.name ? "on" : ""}`}>
+              <button className="play sm" aria-label="미리 듣기" onClick={() => toggle(m.no, m.preview)}>
+                <PlayIcon pause={playing === m.no} />
+              </button>
+              <div className="voice-txt">
+                <b>{m.name}</b>
+                <small>
+                  {m.duration}초 · {m.username} · {m.tags.slice(0, 4).join(", ")}
+                </small>
+              </div>
+              {project.meta.bgm?.title === m.name ? (
+                <span className="chip ok">사용 중</span>
+              ) : (
+                <button className="btn sm" disabled={busy} onClick={() => void start(["music-pick", project.dir, String(m.no)], `배경음악 정하기 · ${m.name}`)}>
+                  고르기
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </Section>
+  );
+}
+
+// ⑥ 편집
 function EditView({ project }: { project: Project }) {
-  if (!project.props) return <div className="empty">아직 렌더하지 않았습니다.</div>;
+  const { start, busy } = useEngine();
   return (
-    <div className="facts-grid">
-      <div className="fact">
-        <span>완성 영상</span>
-        <b>{project.props.totalSeconds.toFixed(1)}초</b>
-        <small>1080×1920 · 오른쪽 미리보기에서 재생</small>
-      </div>
-      <div className="fact">
-        <span>스타일</span>
-        <b>{project.props.style.name}</b>
-        <small>{project.meta.template ? `템플릿 ${project.meta.template}` : "기본 스타일"}</small>
-      </div>
-      <div className="fact">
-        <span>컷</span>
-        <b>{project.props.cuts.length}개</b>
-        <small>아래 타임라인에서 위치 확인</small>
-      </div>
-    </div>
+    <>
+      <Section title={project.final ? "다시 렌더하기" : "영상 만들기(렌더)"} note="배경 영상·자막·목소리·음악을 합쳐 1080×1920 영상을 만듭니다. 1~3분 걸려요." right={<Free />}>
+        <button className="btn primary" disabled={busy || !project.storyboard} onClick={() => void start(["render", project.dir], "영상 렌더")}>
+          {project.final ? "다시 렌더" : "렌더 시작"}
+        </button>
+      </Section>
+      {project.props ? (
+        <div className="facts-grid">
+          <div className="fact">
+            <span>완성 영상</span>
+            <b>{project.props.totalSeconds.toFixed(1)}초</b>
+            <small>1080×1920 · 오른쪽 미리보기에서 재생</small>
+          </div>
+          <div className="fact">
+            <span>스타일</span>
+            <b>{project.props.style.name}</b>
+            <small>{project.meta.template ? `템플릿 ${project.meta.template}` : "기본 스타일"}</small>
+          </div>
+          <div className="fact">
+            <span>컷</span>
+            <b>{project.props.cuts.length}개</b>
+            <small>아래 타임라인에서 위치 확인</small>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
 
+// ⑦ 업로드
 function UploadView({ project }: { project: Project }) {
-  if (!project.upload) return <div className="empty">아직 업로드 글을 만들지 않았습니다.</div>;
-  return <pre className="doc">{project.upload}</pre>;
+  const { start } = useEngine();
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <Section title={project.upload ? "업로드 글 다시 만들기" : "업로드 글 만들기"} note="제목 3개·설명·해시태그·썸네일 문구를 만들고, 올리기 전 확인 사항을 검사합니다." right={<Paid />}>
+        <AskRow
+          placeholder="추가 요청 (선택) · 예: 제목에 숫자 넣기"
+          button={project.upload ? "다시 만들기" : "만들기"}
+          primary={!project.upload}
+          onRun={(r) => void start(["upload", project.dir, ...(r ? [r] : [])], "업로드 글 만들기")}
+        />
+      </Section>
+      {project.upload ? (
+        <>
+          <div className="row-end">
+            <button
+              className="btn sm"
+              onClick={() => {
+                void navigator.clipboard.writeText(project.upload ?? "");
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+            >
+              {copied ? "복사했어요" : "전체 복사"}
+            </button>
+          </div>
+          <pre className="doc">{project.upload}</pre>
+        </>
+      ) : null}
+    </>
+  );
 }

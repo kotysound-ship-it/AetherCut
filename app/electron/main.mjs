@@ -1,9 +1,9 @@
 // AetherCut Mac 앱 본체(메인 프로세스).
 // 화면(renderer)은 파일·네트워크에 직접 손대지 못하고, 여기서 정해 둔 통로(IPC)로만 프로젝트를 읽는다.
-import { app, BrowserWindow, ipcMain, protocol, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
@@ -15,13 +15,16 @@ const KRW_PER_USD = 1450; // engine/src/claude.ts 와 같은 값
 // 엔진이 쓰는 FFmpeg(Remotion 내장). 배포 전 LGPL 빌드로 교체 예정(5-1).
 const FF_DIR = path.join(ROOT, "engine", "node_modules", "@remotion", "compositor-darwin-arm64");
 const PEAKS_PER_SEC = 100;
+const ENGINE = path.join(ROOT, "engine");
+const WORKSPACE = path.join(ROOT, "workspace");
+const APPROVE_MARK = "@@AETHER_APPROVE"; // engine/src/claude.ts 와 같은 값
 
 // 프로젝트 폴더의 영상·음성을 화면에서 재생하기 위한 전용 주소(aether-media://project/폴더/파일)
 protocol.registerSchemesAsPrivileged([
   { scheme: "aether-media", privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
 ]);
 
-const MIME = { ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".png": "image/png", ".jpg": "image/jpeg" };
+const MIME = { ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".png": "image/png", ".jpg": "image/jpeg", ".mov": "video/quicktime", ".m4v": "video/mp4" };
 
 /** 프로젝트 폴더 밖의 파일은 절대 열지 않는다. */
 function insideProjects(...parts) {
@@ -102,7 +105,13 @@ function loadProject(dir) {
   steps.forEach((s, i) => {
     if (s.status === "todo" && i < lastDone) s.status = "skipped";
   });
-  return { dir, meta, script, storyboard, broll, narration, props, final, upload: filled(upload) ? upload : null, steps };
+  const music = readJson(p("audio", "music-candidates.json"));
+  const mine = readJson(p("assets", "mine", "index.json")) ?? [];
+  return {
+    dir, meta, script, storyboard, broll, narration, props, final, steps, music, mine,
+    upload: filled(upload) ? upload : null,
+    research: filled(research) ? research : null,
+  };
 }
 
 /**
@@ -162,6 +171,82 @@ function monthSpendKrw() {
   return Math.round(usd * KRW_PER_USD);
 }
 
+// ── 4-2: 엔진 명령 실행. 한 번에 하나만. 출력은 줄 단위로 화면에 보내고,
+//    유료 단계는 엔진이 예상 비용을 찍은 뒤 승인 신호를 보내면 화면이 승인 창을 띄운다.
+//    Electron 자체를 Node로 실행(ELECTRON_RUN_AS_NODE)하므로 컴퓨터에 Node가 따로 없어도 된다.
+const ALLOWED = new Set([
+  "research", "choose", "new", "script", "pick", "storyboard", "broll", "voices", "voice", "narrate",
+  "music", "music-pick", "music-make", "use-template", "templates", "render", "upload", "voice-on", "voice-off",
+  "footage", "footage-place", "footage-remove", "footage-make",
+]);
+let job = null; // { id, child, sender, recent: string[] }
+
+function runEngine(sender, args) {
+  if (job) throw new Error("이미 실행 중인 작업이 있습니다. 끝난 뒤 다시 눌러 주세요.");
+  if (!Array.isArray(args) || !ALLOWED.has(args[0]) || args.some((a) => typeof a !== "string")) {
+    throw new Error("허용되지 않은 명령입니다.");
+  }
+  const id = Date.now();
+  const child = spawn(process.execPath, [path.join(ENGINE, "node_modules", "tsx", "dist", "cli.mjs"), "src/cli.ts", ...args], {
+    cwd: ENGINE,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", AETHER_APP: "1", FORCE_COLOR: "0", NO_COLOR: "1" },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  job = { id, child, sender, recent: [] };
+  const send = (ch, payload) => {
+    if (!sender.isDestroyed()) sender.send(ch, { id, ...payload });
+  };
+  const onText = (stream) => {
+    let buf = "";
+    return (chunk) => {
+      buf += chunk.toString("utf8");
+      const parts = buf.split(/\r?\n|\r/);
+      buf = parts.pop() ?? "";
+      for (const raw of parts) {
+        const line = raw.replace(/\x1b\[[0-9;]*m/g, "");
+        if (line.trim() === APPROVE_MARK) {
+          // 승인 창에는 방금 찍힌 비용 안내 줄들을 보여 준다
+          send("engine:approve", { lines: job?.recent.slice(-12) ?? [] });
+          continue;
+        }
+        if (job) job.recent.push(line);
+        send("engine:line", { line, stream });
+      }
+    };
+  };
+  child.stdout.on("data", onText("out"));
+  child.stderr.on("data", onText("err"));
+  child.on("close", (code) => {
+    if (job?.id === id) job = null;
+    send("engine:done", { code: code ?? 1 });
+  });
+  child.on("error", (err) => send("engine:line", { line: `❌ 실행하지 못했습니다: ${err.message}`, stream: "err" }));
+  return id;
+}
+
+function answerEngine(id, yes) {
+  if (job?.id !== id) return;
+  job.recent = [];
+  job.child.stdin.write(yes ? "y\n" : "n\n");
+}
+
+function cancelEngine(id) {
+  if (job?.id === id) job.child.kill("SIGTERM");
+}
+
+/** 엔진이 만든 목록 파일(목소리·음악 후보·조사 결과·템플릿) 읽기. workspace 안의 .json 만. */
+function readWorkspaceJson(rel) {
+  const file = path.resolve(WORKSPACE, String(rel));
+  if (!file.startsWith(WORKSPACE + path.sep) || !file.endsWith(".json")) throw new Error("읽을 수 없는 파일입니다.");
+  return readJson(file);
+}
+
+function listWorkspace(rel) {
+  const dir = path.resolve(WORKSPACE, String(rel));
+  if (!dir.startsWith(WORKSPACE + path.sep) || !fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).map((e) => ({ name: e.name.normalize("NFC"), dir: e.isDirectory() }));
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1480,
@@ -213,6 +298,22 @@ app.whenReady().then(() => {
   ipcMain.handle("project:load", (_e, dir) => loadProject(String(dir)));
   ipcMain.handle("usage:month", () => monthSpendKrw());
   ipcMain.handle("audio:peaks", (_e, dir, rel) => audioPeaks(dir, rel));
+  ipcMain.handle("engine:run", (e, args) => runEngine(e.sender, args));
+  ipcMain.handle("engine:answer", (_e, id, yes) => answerEngine(id, Boolean(yes)));
+  ipcMain.handle("engine:cancel", (_e, id) => cancelEngine(id));
+  ipcMain.handle("workspace:json", (_e, rel) => readWorkspaceJson(rel));
+  ipcMain.handle("workspace:list", (_e, rel) => listWorkspace(rel));
+  // 직접 촬영한 영상 고르기(macOS 파일 선택 창). 고른 경로만 엔진에 넘긴다.
+  ipcMain.handle("dialog:videos", async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const r = await dialog.showOpenDialog(win, {
+      title: "내 영상 넣기",
+      buttonLabel: "넣기",
+      properties: ["openFile", "openDirectory", "multiSelections"],
+      filters: [{ name: "영상", extensions: ["mp4", "mov", "m4v", "avi", "mkv", "webm"] }],
+    });
+    return r.canceled ? [] : r.filePaths;
+  });
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

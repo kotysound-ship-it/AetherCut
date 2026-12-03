@@ -68,6 +68,7 @@ export function creditLines(projectDir: string): string[] {
   const picks = JSON.parse(fs.readFileSync(file, "utf8")) as BrollPick[];
   const byProvider = new Map<string, Set<string>>();
   for (const p of picks) {
+    if (p.provider === "mine") continue; // 직접 촬영은 출처 표기 불필요
     const name = p.provider === "pixabay" ? "Pixabay" : p.provider === "pexels" ? "Pexels" : p.provider;
     if (!byProvider.has(name)) byProvider.set(name, new Set());
     byProvider.get(name)!.add(p.author);

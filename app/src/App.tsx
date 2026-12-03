@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { media, sec, type Project, type ProjectSummary } from "./types";
 import { Timeline } from "./Timeline";
 import { StepView } from "./StepView";
+import { EngineProvider, RunPanel, useEngine } from "./engine";
 
 const STEP_HINT: Record<string, string> = {
   research: "조회수 대비 구독자 비율로 뜨는 소재를 찾습니다",
@@ -43,6 +44,25 @@ const Icon = {
 };
 
 export function App() {
+  const [reloadKey, setReloadKey] = useState(0);
+  const [focusNewest, setFocusNewest] = useState(false);
+  return (
+    <EngineProvider
+      onFinish={(args) => {
+        // 프로젝트를 새로 만드는 명령 뒤에는 가장 최근 프로젝트로 이동
+        if (args[0] === "new" || args[0] === "choose") setFocusNewest(true);
+        setReloadKey((k) => k + 1);
+      }}
+    >
+      <Main reloadKey={reloadKey} focusNewest={focusNewest} onFocused={() => setFocusNewest(false)} />
+    </EngineProvider>
+  );
+}
+
+function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusNewest: boolean; onFocused: () => void }) {
+  const engine = useEngine();
+  const [newOpen, setNewOpen] = useState(false);
+  const [newName, setNewName] = useState("");
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [dir, setDir] = useState<string | null>(null);
   const [project, setProject] = useState<Project | null>(null);
@@ -58,10 +78,13 @@ export function App() {
   useEffect(() => {
     window.aether.listProjects().then((list) => {
       setProjects(list);
-      if (list[0]) setDir(list[0].dir);
+      setDir((d) => (focusNewest || !d || !list.some((p) => p.dir === d) ? (list[0]?.dir ?? null) : d));
+      if (focusNewest) onFocused();
     });
     window.aether.monthSpend().then(setSpend);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey]);
+  const firstLoad = useRef<string | null>(null);
 
   useEffect(() => {
     if (!dir) return;
@@ -70,6 +93,9 @@ export function App() {
       .loadProject(dir)
       .then((p) => {
         setProject(p);
+        // 같은 프로젝트를 다시 읽을 때(작업 끝난 뒤)는 보던 단계·선택을 그대로 둔다
+        if (firstLoad.current === dir) return;
+        firstLoad.current = dir;
         const firstTodo = p.steps.findIndex((s) => s.status === "todo");
         setStep(firstTodo === -1 ? 3 : firstTodo);
         setSelectedCut(null);
@@ -77,7 +103,7 @@ export function App() {
         setPlaying(false);
       })
       .catch((e: Error) => setError(e.message));
-  }, [dir]);
+  }, [dir, reloadKey]);
 
   const seek = useCallback((t: number) => {
     const v = videoRef.current;
@@ -137,6 +163,11 @@ export function App() {
             ))}
           </select>
         </label>
+        <button className="btn icon" title="새 프로젝트" aria-label="새 프로젝트" disabled={engine.busy} onClick={() => setNewOpen(true)}>
+          <svg viewBox="0 0 16 16" aria-hidden>
+            <path d="M8 3v10M3 8h10" />
+          </svg>
+        </button>
         <div className="top-right">
           <span className="spend" title="이번 달 Claude API 사용 금액(실제 기록)">
             <span className="dot" />
@@ -205,10 +236,11 @@ export function App() {
             <div className="work-body">
               <StepView stepKey={current.key} project={project} selectedCut={selectedCut} onSelectCut={selectCut} />
             </div>
+            <RunPanel />
             <div className="work-foot">
-              <button className="btn" disabled title="4-2에서 엔진과 연결합니다">
-                다시 만들기
-              </button>
+              <span className="foot-note">
+                {engine.busy ? "작업이 끝날 때까지 다른 실행 버튼은 잠깁니다" : current.status === "done" ? "이 단계는 끝났습니다" : "위에서 이 단계를 진행한 뒤 다음으로 넘어가세요"}
+              </span>
               <button className="btn primary" onClick={() => setStep(Math.min(step + 1, steps.length - 1))} disabled={step === steps.length - 1}>
                 승인하고 다음 단계
                 <svg viewBox="0 0 16 16" aria-hidden>
@@ -276,6 +308,35 @@ export function App() {
           </dl>
         ) : null}
       </aside>
+
+      {newOpen ? (
+        <div className="modal-bg" onClick={() => setNewOpen(false)}>
+          <form
+            className="modal"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newName.trim()) return;
+              setNewOpen(false);
+              void engine.start(["new", newName.trim()], `새 프로젝트 · ${newName.trim()}`);
+              setNewName("");
+            }}
+          >
+            <span className="eyebrow">새 프로젝트</span>
+            <h2>어떤 영상을 만들까요?</h2>
+            <p className="modal-note">소재 이름을 적어 주세요. 뜨는 소재를 먼저 찾고 싶으면 아무 프로젝트의 '소재' 단계에서 조사할 수 있어요.</p>
+            <input className="search" autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="예: 육아템 추천" />
+            <div className="modal-foot">
+              <button type="button" className="btn" onClick={() => setNewOpen(false)}>
+                취소
+              </button>
+              <button className="btn primary" disabled={!newName.trim()}>
+                만들기
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
 
       {showTimeline && project?.props ? (
         <section className="panel tl-wrap" aria-label="타임라인">

@@ -20,7 +20,11 @@ function ffmpeg(): { bin: string; env: NodeJS.ProcessEnv } {
  * 컷에 필요한 길이(+여유 0.5초)만 남기고, 소리는 뺀다. 원본 4K보다 훨씬 가볍다.
  * 이미 손질한 파일은 건너뛴다. 돌려주는 값: 컷 번호 → 손질한 파일(프로젝트 기준 경로)
  */
-export async function prepareBroll(projectDir: string, lengths: Map<number, number>): Promise<Map<number, string>> {
+export async function prepareBroll(
+  projectDir: string,
+  lengths: Map<number, number>,
+  opts: { keepAudio?: boolean } = {},
+): Promise<Map<number, { file: string; sound: boolean }>> {
   const board = JSON.parse(fs.readFileSync(path.join(projectDir, "03_storyboard.json"), "utf8")) as Storyboard;
   const listFile = path.join(projectDir, "assets", "broll.json");
   if (!fs.existsSync(listFile)) throw new Error("아직 B-roll 영상이 없습니다. 먼저 npm run broll 을 실행해 주세요.");
@@ -29,7 +33,7 @@ export async function prepareBroll(projectDir: string, lengths: Map<number, numb
   fs.mkdirSync(outDir, { recursive: true });
   const { bin, env } = ffmpeg();
 
-  const result = new Map<number, string>();
+  const result = new Map<number, { file: string; sound: boolean }>();
   for (const cut of board.cuts) {
     const pick = picks.find((p) => p.cut === cut.index);
     if (!pick || !lengths.has(cut.index)) continue;
@@ -39,8 +43,11 @@ export async function prepareBroll(projectDir: string, lengths: Map<number, numb
     const loop = need > pick.duration;
     // 스톡 영상 앞부분은 페이드·인트로·빈 화면인 경우가 많고(예: 조립 애니메이션은 앞 6초가 빈 화면),
     // 미리보기 그림도 대개 중간 장면이라, 여유가 있으면 원본의 가운데 구간을 쓴다.
-    const skip = loop ? 0 : Math.max(0, (pick.duration - need) / 2);
-    const name = `cut-${String(cut.index).padStart(2, "0")}_${pick.provider}-${pick.sourceId}_${need.toFixed(2)}s${skip ? `_from${skip.toFixed(1)}` : ""}.mp4`;
+    // 직접 촬영 영상은 AI가 고른 지점(from)부터 쓴다.
+    const skip = loop ? 0 : pick.from !== undefined ? Math.max(0, Math.min(pick.from, pick.duration - need)) : Math.max(0, (pick.duration - need) / 2);
+    // 직접 찍은 영상은 원하면 원본 소리를 남긴다(아기 소리·현장음)
+    const sound = Boolean(opts.keepAudio && pick.provider === "mine");
+    const name = `cut-${String(cut.index).padStart(2, "0")}_${pick.provider}-${pick.sourceId}_${need.toFixed(2)}s${skip ? `_from${skip.toFixed(1)}` : ""}${sound ? "_a" : ""}.mp4`;
     const rel = path.join("assets", "broll-1080", name);
     const out = path.join(projectDir, rel);
     if (!fs.existsSync(out)) {
@@ -55,7 +62,7 @@ export async function prepareBroll(projectDir: string, lengths: Map<number, numb
           "-i", path.join(projectDir, pick.file),
           "-t", need.toFixed(2),
           "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920",
-          "-an",
+          ...(sound ? ["-c:a", "aac", "-b:a", "160k", "-ac", "2"] : ["-an"]),
           "-c:v", "h264_videotoolbox", "-b:v", "8M",
           tmp,
         ],
@@ -64,7 +71,7 @@ export async function prepareBroll(projectDir: string, lengths: Map<number, numb
       fs.renameSync(tmp, out);
       process.stdout.write(" 완료\n");
     }
-    result.set(cut.index, rel);
+    result.set(cut.index, { file: rel, sound });
   }
   return result;
 }

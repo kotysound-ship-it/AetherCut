@@ -21,6 +21,7 @@ export type ShortCut = {
   src: string | null; // 프로젝트 폴더 기준 경로(없으면 검은 화면)
   transition: string;
   overlay: string;
+  sound?: number; // 촬영본 원본 소리 크기(0~1). 없으면 소리 끔
 };
 export type ShortLine = {
   start: number;
@@ -96,7 +97,8 @@ const CutView: React.FC<{ cut: ShortCut; frames: number; style: Style }> = ({ cu
       {cut.src ? (
         <OffthreadVideo
           src={staticFile(cut.src)}
-          muted
+          muted={!cut.sound}
+          volume={cut.sound ?? 0}
           style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${scale})` }}
         />
       ) : null}

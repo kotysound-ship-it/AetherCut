@@ -167,7 +167,14 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
     );
     beats = narration.lines.map((l) => ({ line: l.line, text: l.text, duration: l.duration, audio: l.file }));
   } else {
-    beats = chosen.lines.map((l, i) => ({ line: i + 1, text: l.text, duration: readingSeconds(l.text), audio: null }));
+    // 촬영본으로 짠 영상(footage-make)은 고른 구간 길이가 곧 문장 길이
+    const fromFootage = (board as Storyboard & { source?: string }).source === "footage";
+    beats = chosen.lines.map((l, i) => {
+      const own = board.cuts.filter((c) => c.line === i + 1);
+      const span = own.reduce((s, c) => s + (c.end - c.start), 0);
+      const pad = i === chosen.lines.length - 1 ? TAIL : GAP;
+      return { line: i + 1, text: l.text, duration: fromFootage && span ? Math.max(0.5, span - pad) : readingSeconds(l.text), audio: null };
+    });
     if (!bgm) console.log("   ⚠️ 목소리도 배경음악도 없어 소리 없는 영상이 됩니다. 배경음악 넣기: npm run bgm");
   }
 
@@ -181,11 +188,17 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
   });
 
   if (props.bgm) props.bgm.src = await normalizeBgm(projectDir, props.bgm.src, props.totalSeconds);
+  // 촬영본 원본 소리 살리기: 나레이션이 있으면 작게, 없으면 그대로. 배경음악은 원본 소리 아래로 낮춘다.
+  const keepAudio = Boolean(meta.footage?.keepAudio);
+  if (keepAudio && props.bgm && !voice) props.bgm.volume = Math.min(props.bgm.volume, 0.25);
 
   fillEmptyCuts(projectDir, props.cuts);
   console.log("1/3 배경 영상 손질하기 (처음 한 번만 오래 걸림)");
-  const broll = await prepareBroll(projectDir, new Map(props.cuts.map((c) => [c.index, c.end - c.start])));
-  for (const c of props.cuts) c.src = broll.get(c.index) ?? null;
+  const broll = await prepareBroll(projectDir, new Map(props.cuts.map((c) => [c.index, c.end - c.start])), { keepAudio });
+  for (const c of props.cuts) {
+    c.src = broll.get(c.index)?.file ?? null;
+    if (broll.get(c.index)?.sound) c.sound = voice ? 0.3 : 1;
+  }
   const missing = props.cuts.filter((c) => !c.src).map((c) => c.index);
   if (missing.length) console.log(`   ⚠️ 영상이 없는 컷(검은 화면): ${missing.join(", ")}`);
 

@@ -54,8 +54,29 @@ export async function confirmCost(opts: {
 }
 
 /** "진행할까요?" 질문. y 를 입력해야만 true. --yes 로 실행하면 묻지 않는다. */
+/** 앱이 승인 창을 띄우는 신호(이 줄은 화면 기록에 나오지 않는다) */
+export const APPROVE_MARK = "@@AETHER_APPROVE";
+
 export async function askYes(autoYes: boolean): Promise<boolean> {
   if (autoYes) return true;
+  // 앱(4-2)에서 실행할 때: 바로 위에 찍은 예상 비용을 앱이 승인 창으로 보여 주고, 사용자가 누른 답(y/n)을 한 줄로 보낸다.
+  if (process.env.AETHER_APP === "1") {
+    console.log(APPROVE_MARK);
+    // 기다리는 동안만 입력 통로를 붙잡고, 답을 받으면 놓아 준다(안 그러면 작업이 끝나도 엔진이 안 꺼진다).
+    const stdin = process.stdin as NodeJS.ReadStream & { ref?: () => void; unref?: () => void };
+    stdin.ref?.();
+    const answer = await new Promise<string>((resolve) => {
+      const rl = readline.createInterface({ input: stdin });
+      rl.once("line", (l) => {
+        rl.close();
+        resolve(l);
+      });
+      rl.once("close", () => resolve("n"));
+    });
+    stdin.pause();
+    stdin.unref?.();
+    return answer.trim().toLowerCase() === "y";
+  }
   if (!process.stdin.isTTY) {
     console.log("승인을 받을 수 없는 환경이라 중단합니다.");
     return false;

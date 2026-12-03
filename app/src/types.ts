@@ -18,7 +18,7 @@ export type BoardCut = {
   text_overlay: string;
 };
 
-export type BrollPick = { cut: number; query: string; file: string; lowRes: boolean; aiMatch?: boolean; author: string };
+export type BrollPick = { cut: number; query: string; file: string; lowRes: boolean; aiMatch?: boolean; author: string; provider?: string; from?: number };
 
 export type RenderedCut = { index: number; start: number; end: number; src: string | null; transition: string; overlay: string };
 export type RenderedLine = { start: number; end: number; audio: string | null; subtitle: string[]; highlight: string };
@@ -35,16 +35,33 @@ export type Script = { selected: number; versions: { label: string; hook_type: s
 
 export type Project = {
   dir: string;
-  meta: { name: string; template?: string; bgm?: { title: string; credit: string }; voice?: { name: string } };
+  meta: {
+    name: string;
+    template?: string;
+    bgm?: { title: string; credit: string };
+    voice?: { name: string; provider?: string; id?: string; settings?: { speed: number } };
+    look?: { voice?: boolean; preset?: string };
+  };
   script: Script | null;
   storyboard: { totalSeconds: number; cuts: BoardCut[] } | null;
   broll: BrollPick[] | null;
-  narration: unknown;
+  narration: { commercial?: boolean; lines: { line: number; commercial?: boolean; plan?: string }[] } | null;
   props: RenderedProps | null;
   final: string | null;
   upload: string | null;
+  research: string | null;
+  music: { query: string; list: MusicCandidate[] } | null;
+  mine: Clip[];
   steps: Step[];
 };
+
+export type Clip = { id: string; name: string; file: string; duration: number; width: number; height: number; frames: { t: number; file: string }[]; description?: string };
+export type MusicCandidate = { no: number; name: string; username: string; duration: number; preview: string; tags: string[] };
+export type TypecastVoice = { no: number; id: string; name: string; gender: string; age: string; uses: string; preview?: string };
+export type GoogleVoice = { no: number; id: string; name: string; gender: string };
+export type TemplateInfo = { id: string; name: string; kind: string; error?: string };
+export type ResearchCandidate = { topic: string; angle: string; score: number; why: string; saturated: boolean; differentiation?: string; shooting?: string };
+export type EngineMsg = { id: number; line?: string; stream?: "out" | "err"; lines?: string[]; code?: number };
 
 declare global {
   interface Window {
@@ -53,6 +70,13 @@ declare global {
       loadProject(dir: string): Promise<Project>;
       monthSpend(): Promise<number>;
       audioPeaks(dir: string, rel: string): Promise<{ rate: number; peaks: number[] }>;
+      run(args: string[]): Promise<number>;
+      answer(id: number, yes: boolean): Promise<void>;
+      cancel(id: number): Promise<void>;
+      onEngine(fn: (kind: "line" | "approve" | "done", msg: EngineMsg) => void): () => void;
+      workspaceJson<T = unknown>(rel: string): Promise<T | null>;
+      workspaceList(rel: string): Promise<{ name: string; dir: boolean }[]>;
+      pickVideos(): Promise<string[]>;
     };
   }
 }

@@ -35,5 +35,6 @@ workspace/templates/*
 # 목소리 목록·샘플·Google 사용량(개인 기록)
 workspace/목소리-샘플/
 workspace/voices*.json
+workspace/templates-index.json
 workspace/google-tts-usage.json
 workspace/.preview*.mp3

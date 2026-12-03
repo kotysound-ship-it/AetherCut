@@ -31,7 +31,7 @@ export type BrollPick = {
   cut: number;
   query: string;
   file: string; // 프로젝트 폴더 기준 경로
-  provider: "pixabay" | "pexels";
+  provider: "pixabay" | "pexels" | "mine"; // mine = 직접 촬영(footage.ts)
   sourceId: number;
   sourceUrl: string;
   author: string;
@@ -43,6 +43,8 @@ export type BrollPick = {
   lowRes: boolean; // 세로로 자르면 1080px 폭이 안 되는 경우
   relevance?: number; // 검색어 단어 중 영상 설명에 들어 있는 비율(0~1)
   aiMatch?: boolean; // AI가 미리보기를 보고 장면 설명과 맞다고 했는지(확인 안 했으면 없음)
+  from?: number; // 원본 안에서 쓸 시작 지점(초). 직접 촬영 영상은 AI가 고른 지점, 없으면 가운데 구간
+  aiReason?: string;
 };
 
 type Provider = { name: "pixabay" | "pexels"; search: (q: string) => Promise<Candidate[]> };
@@ -337,7 +339,8 @@ export async function collectBroll(projectDir: string, redo: number[] = [], opts
     const old = picks.find((p) => p.cut === n);
     if (old) {
       rejected.add(`${old.provider}:${old.sourceId}`);
-      fs.rmSync(path.join(projectDir, old.file), { force: true });
+      // 직접 찍은 영상 원본은 절대 지우지 않는다(목록에서만 뺀다)
+      if (old.provider !== "mine") fs.rmSync(path.join(projectDir, old.file), { force: true });
       picks.splice(picks.indexOf(old), 1);
     }
   }
@@ -457,10 +460,11 @@ export async function collectBroll(projectDir: string, redo: number[] = [], opts
 
 const BEGIN = "<!-- broll:begin -->";
 const END = "<!-- broll:end -->";
-const PROVIDER_LABEL = { pixabay: "Pixabay", pexels: "Pexels" } as const;
+const PROVIDER_LABEL = { pixabay: "Pixabay", pexels: "Pexels", mine: "직접 촬영" } as const;
 const LICENSE_LABEL = {
   pixabay: "Pixabay Content License (상업적 사용 가능)",
   pexels: "Pexels License (상업적 사용 가능)",
+  mine: "본인 촬영물",
 } as const;
 
 /** credits.md 의 B-roll 부분을 다시 쓴다(다른 출처 기록은 그대로 둔다). */
@@ -477,7 +481,7 @@ function writeCredits(projectDir: string, picks: BrollPick[]) {
     "## B-roll 영상",
     "",
     ...providers.map((p) =>
-      p === "pixabay" ? "Videos via Pixabay — https://pixabay.com" : "Videos provided by Pexels — https://www.pexels.com",
+      p === "pixabay" ? "Videos via Pixabay — https://pixabay.com" : p === "pexels" ? "Videos provided by Pexels — https://www.pexels.com" : "직접 촬영한 영상(본인 저작물)",
     ),
     "",
     "| 파일 | 출처 | 라이선스 | 링크 |",

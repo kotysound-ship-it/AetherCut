@@ -50,7 +50,7 @@ type ApiVoice = {
   use_cases: string[];
   preview_url?: string;
 };
-export type TypecastVoice = { no: number; id: string; name: string; gender: string; age: string; uses: string };
+export type TypecastVoice = { no: number; id: string; name: string; gender: string; age: string; uses: string; preview?: string };
 const GENDER: Record<string, string> = { female: "여성", male: "남성" };
 const AGE: Record<string, string> = { child: "어린이", teenager: "10대", young_adult: "청년", middle_age: "중년", elder: "노년" };
 const USES = ["TikTok/Reels/Shorts", "Documentary", "E-learning/Explainer", "News Reporter", "Announcer", "Ads/Promotion", "Radio/Podcast", "Conversational", "Audiobook/Storytelling"];
@@ -67,6 +67,7 @@ export async function listTypecastVoices(): Promise<TypecastVoice[]> {
       gender: GENDER[v.gender] ?? v.gender,
       age: AGE[v.age] ?? v.age,
       uses: v.use_cases.filter((u) => USES.includes(u)).join(", "),
+      preview: v.preview_url ?? "",
     }));
   fs.mkdirSync(WORKSPACE_DIR, { recursive: true });
   fs.writeFileSync(VOICES_FILE, JSON.stringify(list, null, 2) + "\n");

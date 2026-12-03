@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PRESETS } from "../remotion/Short.js";
 import { collectBroll } from "./broll.js";
+import { WORKSPACE_DIR } from "./paths.js";
 import { createProject, findProject } from "./project.js";
 import { renderFinal, renderTestVideo } from "./render.js";
 import { chooseCandidate, runResearch } from "./research.js";
@@ -13,6 +14,8 @@ import { generateStoryboard } from "./storyboard.js";
 import { BUILTIN_IDS, describeTemplate, listTemplates, loadTemplate, parseTemplate, projectTemplate, saveTemplate, templateFile } from "./template.js";
 import { makeTemplate } from "./template-make.js";
 import { makeUploadPackage } from "./upload.js";
+import { importFootage, placeFootage, readClips, removeFootage } from "./footage.js";
+import { makeFromFootage } from "./footage-make.js";
 import { listGoogleVoices, previewGoogleVoice } from "./tts-google.js";
 import { listTypecastVoices } from "./tts-typecast.js";
 import { listVoices, listen, narrate, previewVoice, setGoogleVoice, setProjectVoice, setTypecastVoice } from "./voice.js";
@@ -20,7 +23,8 @@ import { listVoices, listen, narrate, previewVoice, setGoogleVoice, setProjectVo
 const argv = process.argv.slice(2);
 const autoYes = argv.includes("--yes");
 const noAi = argv.includes("--no-ai");
-const [command, ...rest] = argv.filter((a) => a !== "--yes" && a !== "--no-ai");
+const noAudio = argv.includes("--no-audio");
+const [command, ...rest] = argv.filter((a) => a !== "--yes" && a !== "--no-ai" && a !== "--no-audio");
 
 async function main() {
   switch (command) {
@@ -390,6 +394,8 @@ async function main() {
     case "templates": {
       // npm run templates  → 템플릿 목록
       const all = listTemplates();
+      // 앱(4-2)이 읽는 목록 파일
+      fs.writeFileSync(path.join(WORKSPACE_DIR, "templates-index.json"), JSON.stringify(all, null, 2) + "\n");
       console.log(`📚 템플릿 ${all.length}개`);
       for (const t of all) console.log(`   - ${t.id} · ${t.name} [${t.kind}]${t.error ? `\n${t.error}` : ""}`);
       console.log('\n   자세히 보기: npm run template -- "이름"');
@@ -481,6 +487,63 @@ async function main() {
       console.log(`✅ ${num}번 "${candidate.topic}" 소재로 ${created ? "새 프로젝트를 만들었습니다" : "기존 오늘 프로젝트에 조사 내용을 넣었습니다"}.`);
       console.log(`   위치: ${dir}`);
       console.log(`   다음 단계(② 스크립트): npm run script -- "${candidate.topic}"`);
+      return;
+    }
+    case "footage": {
+      // npm run footage -- "프로젝트 이름" 파일·폴더 …   → 직접 촬영한 영상 넣기(무료)
+      // npm run footage -- "프로젝트 이름"                → 넣은 영상 목록
+      const [name, ...files] = rest;
+      if (!name) throw new Error('예: npm run footage -- "육아템 추천" ~/Movies/촬영');
+      const dir = findProject(name);
+      if (!files.length) {
+        const clips = readClips(dir);
+        console.log(clips.length ? `🎥 넣은 내 영상 ${clips.length}개` : "아직 넣은 내 영상이 없습니다.");
+        for (const c of clips) console.log(`   ${c.id}. ${c.name} · ${c.duration.toFixed(1)}초${c.description ? ` · ${c.description}` : ""}`);
+        return;
+      }
+      console.log("🎥 내 영상 넣기 (무료 · 프로젝트 폴더에 복사하고 장면 그림을 뽑습니다)");
+      const { added, clips } = await importFootage(dir, files);
+      console.log(`\n✅ ${added.length}개 넣음 · 모두 ${clips.length}개`);
+      console.log(`   컷에 배치하기(AI·유료): npm run footage-place -- "${name}"`);
+      return;
+    }
+    case "footage-place": {
+      // npm run footage-place -- "프로젝트 이름" [컷 번호…]  → AI가 컷마다 어울리는 내 영상 구간을 고름
+      const [name, ...nums] = rest;
+      if (!name) throw new Error('예: npm run footage-place -- "육아템 추천"');
+      const dir = findProject(name);
+      const r = await placeFootage(dir, { autoYes, only: nums.map(Number).filter(Boolean) });
+      if (!r) return;
+      console.log(`\n✅ 내 영상을 ${r.placed.length}개 컷에 배치했습니다: ${r.placed.join(", ") || "없음"}`);
+      for (const d of r.decisions) {
+        const c = r.clips.find((x) => x.id === d.clip);
+        console.log(`   컷 ${d.cut}: ${c ? `${c.id} ${d.from.toFixed(1)}초부터` : "비움"} — ${d.reason}`);
+      }
+      if (r.empty.length) console.log(`\n   비운 컷 ${r.empty.map((e) => e.cut).join(", ")} 은 스톡으로 채울 수 있습니다: npm run broll -- "${name}"`);
+      console.log(`   영상에 반영: npm run render -- "${name}"`);
+      return;
+    }
+    case "footage-make": {
+      // npm run footage-make -- "프로젝트 이름" ["요청(선택)"] [--no-audio]
+      //   → 내 영상만으로 자막·컷 구성을 AI가 짬(스크립트·스토리보드·배경 영상 목록을 새로 씀). 기본은 원본 소리 살림.
+      const [name, request = ""] = rest;
+      if (!name) throw new Error('예: npm run footage-make -- "아기 첫 잡고 서기" "감동적으로"');
+      const dir = findProject(name);
+      const r = await makeFromFootage(dir, { request: request.trim(), autoYes, keepAudio: !noAudio });
+      if (!r) return;
+      console.log(`\n✅ 촬영본으로 영상을 짰습니다: "${r.plan.title_main}" · ${r.lines.length}문장 · 컷 ${r.board.cuts.length}개 · 약 ${r.board.totalSeconds.toFixed(1)}초`);
+      r.lines.forEach((l, i) => console.log(`   ${i + 1}. ${l.text}  [${l.cuts.map((c) => `${c.clip.id} ${c.from.toFixed(1)}~${c.to.toFixed(1)}초`).join(" · ")}]`));
+      if (r.plan.skipped.length) console.log(`   버린 구간: ${r.plan.skipped.join(" / ")}`);
+      console.log(`   소리: ${noAudio ? "원본 소리 끔" : "원본 소리 살림"} · 나레이션 없음(넣으려면 목소리 켜기 → 나레이션 만들기)`);
+      console.log(`   영상 만들기: npm run render -- "${name}"`);
+      return;
+    }
+    case "footage-remove": {
+      // npm run footage-remove -- "프로젝트 이름" [컷 번호…]  → 컷에서 내 영상 빼기(번호 없으면 전부)
+      const [name, ...nums] = rest;
+      if (!name) throw new Error('예: npm run footage-remove -- "육아템 추천" 3');
+      const n = removeFootage(findProject(name), nums.map(Number).filter(Boolean));
+      console.log(`✅ ${n}개 컷에서 내 영상을 뺐습니다. (원본 파일은 그대로 둠)`);
       return;
     }
     case "upload": {
