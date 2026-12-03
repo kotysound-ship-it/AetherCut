@@ -192,6 +192,8 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
   console.log("2/3 조립하고 렌더하기");
   const out = path.join(projectDir, "output", "final.mp4");
   await renderComposition(projectDir, "Short", props as unknown as Record<string, unknown>, out);
+  // 앱 타임라인이 실제로 렌더된 컷·자막 시간을 그대로 보여 주도록 설계도를 함께 남긴다.
+  fs.writeFileSync(path.join(projectDir, "output", "final.props.json"), JSON.stringify(props, null, 2) + "\n");
   console.log("3/3 완료");
   return { out, props, voice };
 }

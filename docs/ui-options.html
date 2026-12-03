@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AetherCut 화면 고르기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 고를 수 있게 나란히 놓은 비교 자료, 차분하고 정확하게
+   IDEA 편집실 벽에 붙여 둔 화면 시안 보드: 시안마다 실제 앱 창 + 평가표
+   PICTURE 4가지 앱 창 목업(단계·미리보기·타임라인이 실제 데이터로 채워짐)
+   COLOUR 강철 회색 바탕, 검정 글자, 앱 창은 짙은 흑연, 강조는 녹화 빨강 하나
+   TYPE Inter Tight(제목) + Noto Sans KR(본문)
+   LAYOUT 위: 결론+추천 시안 크게 / 아래: 시안마다 창 왼쪽, 설명 오른쪽, 폰에선 위아래 */
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#ffffff,#1f2327);--ink:light-dark(#0d0f11,#eef1f3);--dim:light-dark(#4a535c,#a3acb5);--line:light-dark(#b9c1c8,#2f353b);--red:#e8251a;--ok:light-dark(#0f7b4f,#3ccf8e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR","Inter",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Inter Tight","Noto Sans KR",sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.4vw,48px)}
+h2{font-size:clamp(22px,2.6vw,30px)}
+p{margin:.5em 0}
+.lede{font-size:17px;max-width:62ch;color:var(--dim)}
+.lede b{color:var(--ink)}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.nav a{color:var(--ink);text-decoration:none;border:1px solid var(--line);background:var(--panel);padding:10px 14px;border-radius:8px;font-size:15px;min-height:44px;display:inline-flex;align-items:center;gap:8px}
+.nav a:hover{border-color:var(--ink)}
+.nav a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.tag{font:600 12px/1 "Inter",sans-serif;background:var(--red);color:#fff;padding:4px 7px;border-radius:5px}
+.opt{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start;padding-block:clamp(28px,4vw,48px);border-top:1px solid var(--line)}
+.opt.best{background:var(--panel);border:2px solid var(--red);border-radius:14px;padding:clamp(16px,2.5vw,32px)}
+.opt h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ref{font-size:14px;color:var(--dim);margin-top:6px}
+.pc{list-style:none;padding:0;margin:14px 0 0}
+.pc li{padding:6px 0 6px 26px;position:relative;font-size:15.5px}
+.pc li::before{position:absolute;left:0;top:6px;font-weight:700}
+.pc .y::before{content:"+";color:var(--ok)}
+.pc .n::before{content:"−";color:var(--red)}
+.cap{font-size:13px;color:var(--dim);margin-top:8px}
+/* 앱 창 목업: 컨테이너 폭 기준(cqw)으로 그려 어떤 화면 폭에서도 같은 비율 */
+.mock{container-type:inline-size}
+.win{aspect-ratio:16/10.2;background:#16181b;border-radius:1.2cqw;overflow:hidden;box-shadow:0 1.4cqw 3cqw rgba(0,0,0,.28),0 0 0 1px rgba(0,0,0,.4);display:grid;grid-template-rows:3.2cqw 1fr;color:#e6e9ec;font-family:"Noto Sans KR",sans-serif;font-size:1.25cqw;line-height:1.35}
+.bar{display:flex;align-items:center;gap:.8cqw;padding:0 1.4cqw;background:#202327;border-bottom:1px solid #2c3035;font-size:1.2cqw;color:#a5adb5}
+.dots{display:flex;gap:.6cqw}.dots i{width:1.1cqw;height:1.1cqw;border-radius:50%;background:#4a4f55}
+.bar .t{margin:0 auto;font-weight:500}
+.body{display:grid;min-height:0;overflow:hidden}
+.pan{background:#1c1f23;border-right:1px solid #2a2e33;padding:1.2cqw;min-height:0;overflow:hidden}
+.h{font-size:1.05cqw;color:#8d959e;margin-bottom:.8cqw}
+.btn{display:inline-block;padding:.7cqw 1.4cqw;border-radius:.7cqw;background:#2c3136;color:#dfe3e7;font-size:1.15cqw;white-space:nowrap}
+.btn.p{background:#e8251a;color:#fff;font-weight:600}
+.step{display:flex;align-items:center;gap:.8cqw;padding:.75cqw .8cqw;border-radius:.7cqw;color:#a5adb5;font-size:1.2cqw}
+.step b{width:1.8cqw;height:1.8cqw;border-radius:50%;display:grid;place-items:center;font-size:1cqw;background:#2c3136;color:#cfd4d9;flex:none}
+.step.d b{background:#1f6b4a;color:#d7ffe9}
+.step.on{background:#2a2f35;color:#fff}.step.on b{background:#e8251a;color:#fff}
+.phone{aspect-ratio:9/16;height:100%;max-height:100%;margin:0 auto;border-radius:1cqw;overflow:hidden;position:relative;background:linear-gradient(160deg,#0f3d78,#1d6fc4 55%,#0b2a52)}
+.phone .s{position:absolute;left:6%;right:6%;top:44%;text-align:center;font-size:1.25cqw;font-weight:700;color:#fff;background:rgba(0,0,0,.38);padding:.5cqw 0;border-radius:.4cqw}
+.phone .g{position:absolute;inset:18% 18% 40%;border:.25cqw solid rgba(160,210,255,.55);border-radius:1cqw}
+.tl{background:#141619;border-top:1px solid #2c3035;padding:.8cqw 1.2cqw;display:grid;grid-template-columns:5.5cqw 1fr;row-gap:.45cqw;min-height:0;overflow:hidden;position:relative}
+.tl .lb{font-size:1cqw;color:#8d959e;display:flex;align-items:center}
+.trk{position:relative;height:2.3cqw;background:#1d2024;border-radius:.35cqw}
+.trk.sm{height:1.5cqw}
+.blk{position:absolute;top:0;bottom:0;border-radius:.3cqw;border:1px solid rgba(0,0,0,.45);overflow:hidden;font-size:.85cqw;color:#fff;padding:0 .3cqw;white-space:nowrap;display:flex;align-items:center}
+.ruler{position:relative;height:1.3cqw;font-size:.85cqw;color:#7a828b}
+.ruler span{position:absolute;transform:translateX(-50%)}
+.ph{position:absolute;top:0;bottom:0;width:.18cqw;background:#e8251a;pointer-events:none}
+.card{background:#24282d;border-radius:.8cqw;overflow:hidden;font-size:1.05cqw}
+.card .th{aspect-ratio:16/10}
+.card .tx{padding:.5cqw .6cqw;color:#cfd4d9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{font-size:.9cqw;padding:.15cqw .5cqw;border-radius:.4cqw;background:#1f6b4a;color:#d7ffe9}
+.badge.w{background:#6b4a1f;color:#ffe9c7}
+.msg{background:#24282d;border-radius:1cqw;padding:.9cqw 1.1cqw;margin-bottom:.9cqw;font-size:1.15cqw}
+.msg.me{background:#3a2422;margin-left:18%}
+.field{background:#24282d;border:1px solid #353a40;border-radius:.8cqw;padding:.9cqw 1.1cqw;color:#7f8790;font-size:1.15cqw}
+.sent{display:grid;grid-template-columns:7cqw 1fr;gap:1cqw;align-items:center;padding:.7cqw;border-radius:.7cqw}
+.sent.on{background:#2a2f35;outline:1px solid #e8251a}
+.sent .th{height:3.8cqw;border-radius:.4cqw}
+.sent p{margin:0;font-size:1.3cqw}
+.sent small{color:#8d959e;font-size:.95cqw}
+/* 비교표 */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--panel);border-radius:10px;overflow:hidden;font-size:15px}
+th,td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+thead th{font-weight:700;background:color-mix(in srgb,var(--panel) 80%,var(--bg))}
+td.m{white-space:nowrap;letter-spacing:2px;color:var(--ink)}
+td.m i{font-style:normal;color:var(--line)}
+tr.win1 td:first-child{font-weight:700}
+.note{font-size:14px;color:var(--dim)}
+@media(max-width:860px){.opt{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:8px 6px}td.m{letter-spacing:0}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <h1>AetherCut 앱 화면, 네 가지 시안 중 하나를 골라 주세요</h1>
+  <p class="lede">기준은 세 가지입니다. <b>코딩을 몰라도 쉽게 쓸 것</b>, <b>숏폼 제작 7단계를 하나씩 확인하고 승인하는 흐름</b>에 맞을 것, 그리고 HyperFrames처럼 <b>타임라인에서 세밀하게 직접 고칠 수 있을 것</b>. 그림 속 영상·자막은 지금까지 시험한 "엔진 테스트 3가지" 영상의 실제 컷 구성입니다.</p>
+  <p class="lede">추천은 <b>A 단계 안내형</b>입니다. 다른 시안의 좋은 점(AI 대화, 문장 단위 편집)은 A 안에 함께 넣을 수 있습니다.</p>
+  <nav class="nav" aria-label="시안 바로가기">
+   <a href="#opt-a"><span class="tag">추천</span>A 단계 안내형</a>
+   <a href="#opt-b">B 편집기형</a>
+   <a href="#opt-c">C AI 대화형</a>
+   <a href="#opt-d">D 대본 문서형</a>
+   <a href="#compare">한눈에 비교</a>
+  </nav>
+ </div>
+</header>
+
+<main class="band" style="padding-top:0">
+ <div class="wrap">
+
+  <section class="opt best" id="opt-a">
+   <div class="mock" id="mA"></div>
+   <div>
+    <h2>A 단계 안내형 <span class="tag">추천</span></h2>
+    <p class="ref">참고한 앱: Canva·Opus Clip 같은 "한 단계씩 안내" 화면 + HyperFrames의 아래쪽 타임라인</p>
+    <p>왼쪽에 7단계가 체크리스트처럼 보이고, 가운데에서 지금 단계 결과를 확인해 <b>승인하고 다음</b>을 누릅니다. 오른쪽은 늘 세로 영상 미리보기, 아래는 타임라인입니다. AI 도우미는 오른쪽 위 버튼으로 열고 닫습니다.</p>
+    <ul class="pc">
+     <li class="y">지금 어디까지 했는지 늘 보여서 처음 써도 길을 잃지 않음</li>
+     <li class="y">엔진이 이미 단계별 승인 구조라 그대로 옮기기 쉬움(가장 빨리 만들 수 있음)</li>
+     <li class="y">타임라인은 스토리보드 단계부터 나타나 초반 화면은 단순하게 유지</li>
+     <li class="n">자유롭게 왔다 갔다 하는 전문 편집기보다는 덜 자유로움(앞 단계로 돌아가기는 가능)</li>
+    </ul>
+    <p class="cap">그림: 스토리보드 단계. 맞는 영상을 못 찾은 컷은 주황 표시, 컷을 누르면 아래 타임라인에서 길이·영상을 바꿈.</p>
+   </div>
+  </section>
+
+  <section class="opt" id="opt-b">
+   <div class="mock" id="mB"></div>
+   <div>
+    <h2>B 편집기형</h2>
+    <p class="ref">참고한 앱: CapCut 데스크톱, Premiere 같은 영상 편집기</p>
+    <p>위쪽 탭이 7단계이고, 화면 대부분은 미리보기·재료함·속성 패널·여러 줄 타임라인입니다. 숏폼 편집을 해 본 사람에게 익숙한 모양입니다.</p>
+    <ul class="pc">
+     <li class="y">타임라인 직접 편집이 가장 강력함(트랙 4줄이 늘 크게 보임)</li>
+     <li class="y">CapCut 써 본 사람은 바로 적응</li>
+     <li class="n">버튼과 패널이 많아 처음 쓰는 사람에게 어려움</li>
+     <li class="n">"승인하고 다음" 흐름이 탭 뒤로 숨어 단계 확인이 약해짐</li>
+     <li class="n">만드는 양이 가장 많음</li>
+    </ul>
+   </div>
+  </section>
+
+  <section class="opt" id="opt-c">
+   <div class="mock" id="mC"></div>
+   <div>
+    <h2>C AI 대화형</h2>
+    <p class="ref">참고한 앱: HyperFrames(Framey), ChatGPT·Claude 같은 대화 화면</p>
+    <p>왼쪽에서 AI 도우미와 대화하면 단계마다 결과가 <b>승인 카드</b>로 올라옵니다. 오른쪽은 미리보기와 타임라인입니다. "3번 컷 더 밝은 걸로" 같이 말로 고칩니다.</p>
+    <ul class="pc">
+     <li class="y">말로 지시하면 되니 가장 쉬워 보임(4-4 AI 어시스턴트와 딱 맞음)</li>
+     <li class="y">HyperFrames와 가장 비슷한 느낌</li>
+     <li class="n">대화가 길어지면 어느 단계까지 승인했는지 찾기 어려움</li>
+     <li class="n">말할 때마다 AI 비용이 들 수 있음(간단한 수정도 대화로 하게 됨)</li>
+    </ul>
+   </div>
+  </section>
+
+  <section class="opt" id="opt-d">
+   <div class="mock" id="mD"></div>
+   <div>
+    <h2>D 대본 문서형</h2>
+    <p class="ref">참고한 앱: Descript(글을 고치면 영상이 고쳐지는 편집기)</p>
+    <p>나레이션 문장이 문서처럼 한 줄씩 있고, 줄마다 그 문장에 쓰인 컷 그림이 붙어 있습니다. 문장을 고치면 자막·목소리가 다시 만들어집니다.</p>
+    <ul class="pc">
+     <li class="y">스크립트 → 스토리보드 승인이 글 읽듯 자연스러움</li>
+     <li class="y">자막 오타·문장 수정이 가장 쉬움</li>
+     <li class="n">컷 길이 조절 같은 시간 편집은 아래 얇은 타임라인에서만 가능</li>
+     <li class="n">소재 찾기·업로드 단계는 문서 모양과 잘 안 맞음</li>
+    </ul>
+   </div>
+  </section>
+
+  <section id="compare" style="padding-top:clamp(28px,4vw,48px);border-top:1px solid var(--line)">
+   <h2>한눈에 비교</h2>
+   <p class="note">●가 많을수록 좋음. "만들기 쉬움"은 지금 엔진 구조에서 앱으로 옮기는 수고 기준입니다.</p>
+   <div class="scroll">
+    <table class="cmp">
+     <thead><tr><th>기준</th><th>A 단계 안내</th><th>B 편집기</th><th>C AI 대화</th><th>D 대본 문서</th></tr></thead>
+     <tbody id="cmpBody"></tbody>
+    </table>
+   </div>
+   <p style="margin-top:20px">마음에 드는 시안의 글자(A·B·C·D)를 대화창에 알려 주세요. "A인데 C의 대화창은 늘 열어 둬"처럼 섞어도 됩니다.</p>
+  </section>
+ </div>
+</main>
+
+<script>
+{
+const cuts=[[2.3,'#3e3f22','엔진 조립'],[6.4,'#1d5fa8','3D 엔진'],[3,'#e9e9e6','그래프'],[3.4,'#3a3026','기어'],[3.3,'#2a2622','시계'],[3.3,'#c9d6e6','눈 숲'],[3.3,'#9fb6cc','눈길'],[3.2,'#6c7466','산길 다리'],[3.3,'#5a5048','톱니'],[2.2,'#c8b9a0','고장 차'],[3.4,'#7d8590','자동차'],[3.1,'#3b2f2a','엔지니어'],[2.6,'#4a3a30','스마트폰']];
+const lines=['엔진 테스트, 딱 3가지만','차에 실리기 전 관문','첫째, 벤치 테스트','출력과 연비를 재요','둘째, 내구 테스트','오래 돌려 버티는지','셋째, 환경 테스트','혹한, 폭염, 고지대','작은 결함 하나가','셋을 통과해야 실려요','제일 가혹한 테스트는?'];
+const total=cuts.reduce((a,c)=>a+c[0],0);
+const pct=v=>(v/total*100).toFixed(2)+'%';
+const light=h=>parseInt(h.slice(1,3),16)>170;
+
+function timeline(opt){
+ const o=Object.assign({tracks:['video','sub','voice','music'],ph:0.34},opt);
+ let t=0,vid='';
+ cuts.forEach((c,i)=>{vid+=`<div class="blk" style="left:${pct(t)};width:${pct(c[0])};background:${c[1]};color:${light(c[1])?'#111':'#fff'}">${i===2||i===4?'':c[2]}</div>`;t+=c[0];});
+ const seg=total/lines.length;
+ const sub=lines.map((l,i)=>`<div class="blk" style="left:${pct(i*seg)};width:${pct(seg*0.96)};background:#3b434c">${l}</div>`).join('');
+ let wave='';for(let i=0;i<70;i++){const h=20+Math.abs(Math.sin(i*1.7)*Math.cos(i*.45))*70;wave+=`<i style="position:absolute;bottom:${(100-h)/2}%;left:${(i/70*100).toFixed(2)}%;width:.5%;height:${h.toFixed(0)}%;background:#2bb3a3;border-radius:2px"></i>`;}
+ const rows={video:['영상',`<div class="trk">${vid}</div>`],sub:['자막',`<div class="trk sm">${sub}</div>`],voice:['목소리',`<div class="trk sm">${wave}</div>`],music:['음악',`<div class="trk sm"><div class="blk" style="left:0;width:100%;background:#7a5d1e">Lofi Beat · 배경음악</div></div>`]};
+ const marks=[0,5,10,15,20,25,30,35].map(s=>`<span style="left:${pct(s)}">0:${String(s).padStart(2,'0')}</span>`).join('');
+ return `<div class="tl"><div></div><div class="ruler">${marks}</div>${o.tracks.map(k=>`<div class="lb">${rows[k][0]}</div>${rows[k][1]}`).join('')}<div class="ph" style="left:calc(6.7cqw + (100% - 7.9cqw) * ${o.ph})"></div></div>`;
+}
+const phone=(txt='첫째, 벤치 테스트.')=>`<div class="phone"><div class="g"></div><div class="s">${txt}</div></div>`;
+const win=(title,body)=>`<div class="win"><div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="t">${title}</span></div>${body}</div>`;
+const steps=['소재','레퍼런스','스크립트','스토리보드','소스·음성','편집','업로드'];
+const stepList=on=>steps.map((s,i)=>`<div class="step ${i<on?'d':''} ${i===on?'on':''}"><b>${i<on?'✓':i+1}</b>${s}</div>`).join('');
+
+/* A 단계 안내형 */
+const cardsA=cuts.slice(0,8).map((c,i)=>`<div class="card"><div class="th" style="background:${c[1]}"></div><div class="tx">컷 ${i+1} · ${c[0]}초 ${i===3?'<span class="badge w">영상 없음</span>':'<span class="badge">맞음</span>'}</div></div>`).join('');
+document.getElementById('mA').innerHTML=win('AetherCut — 엔진 테스트 3가지',`
+<div class="body" style="grid-template-columns:17% 1fr 22%;grid-template-rows:1fr 31%">
+ <div class="pan" style="grid-row:1/3"><div class="h">제작 단계</div>${stepList(3)}<div style="margin-top:1.6cqw" class="h">이번 달 AI 사용 1,032원</div></div>
+ <div style="padding:1.3cqw;display:grid;grid-template-rows:auto 1fr auto;gap:1cqw;min-height:0">
+  <div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:1.7cqw;font-weight:700">④ 스토리보드</div><div style="color:#8d959e;font-size:1.05cqw">컷 18개 · 38.2초 · 영상 맞음 13 / 비어 있음 5</div></div><span class="btn">AI 도우미 열기</span></div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.8cqw;align-content:start;min-height:0;overflow:hidden">${cardsA}</div>
+  <div style="display:flex;justify-content:flex-end;gap:.8cqw"><span class="btn">다시 만들기</span><span class="btn p">승인하고 다음 단계 →</span></div>
+ </div>
+ <div class="pan" style="border-right:0;border-left:1px solid #2a2e33;display:grid;grid-template-rows:auto 1fr;gap:.6cqw"><div class="h">미리보기</div>${phone()}</div>
+ <div style="grid-column:2/4">${timeline({ph:.3})}</div>
+</div>`);
+
+/* B 편집기형 */
+const tabs=steps.map((s,i)=>`<span style="padding:.6cqw 1.1cqw;border-radius:.5cqw;${i===5?'background:#e8251a;color:#fff':'color:#a5adb5'}">${s}</span>`).join('');
+const bin=cuts.slice(0,9).map(c=>`<div style="aspect-ratio:16/10;background:${c[1]};border-radius:.4cqw"></div>`).join('');
+const slider=(n,v)=>`<div style="margin-bottom:1cqw"><div style="display:flex;justify-content:space-between;color:#a5adb5;font-size:1.05cqw"><span>${n}</span><span>${v}</span></div><div style="height:.4cqw;background:#2c3136;border-radius:1cqw;margin-top:.5cqw"><div style="width:55%;height:100%;background:#e8251a;border-radius:1cqw"></div></div></div>`;
+document.getElementById('mB').innerHTML=win('AetherCut — 편집',`
+<div class="body" style="grid-template-rows:4cqw 1fr 40%">
+ <div style="display:flex;gap:.3cqw;align-items:center;padding:0 1cqw;background:#1c1f23;border-bottom:1px solid #2a2e33;font-size:1.1cqw">${tabs}</div>
+ <div style="display:grid;grid-template-columns:24% 1fr 24%;min-height:0">
+  <div class="pan"><div class="h">재료함 · B-roll 13</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.5cqw">${bin}</div></div>
+  <div style="padding:1cqw;min-height:0;background:#111315">${phone('셋째, 환경 테스트.')}</div>
+  <div class="pan" style="border-right:0;border-left:1px solid #2a2e33"><div class="h">자막 속성</div>${slider('글씨 크기','60px')}${slider('세로 위치','46%')}${slider('배경 띠','38%')}${slider('나타나기','0.2초')}</div>
+ </div>
+ ${timeline({ph:.52})}
+</div>`);
+
+/* C AI 대화형 */
+document.getElementById('mC').innerHTML=win('AetherCut — AI 도우미',`
+<div class="body" style="grid-template-columns:42% 1fr">
+ <div class="pan" style="display:grid;grid-template-rows:1fr auto;gap:1cqw">
+  <div style="overflow:hidden">
+   <div class="msg me">엔진 테스트 3가지 숏폼 만들어 줘. 미니멀 스타일로.</div>
+   <div class="msg">스크립트 3안을 썼어요. 3번(숫자형)이 끝까지 보게 만들기 좋아요.<div style="margin-top:.7cqw;display:flex;gap:.6cqw"><span class="btn">1안</span><span class="btn">2안</span><span class="btn p">3안 승인</span></div></div>
+   <div class="msg"><b>스토리보드 18컷</b> 준비됨 · 5컷은 맞는 영상이 없어 비워 뒀어요.<div style="margin-top:.7cqw;display:flex;gap:.6cqw"><span class="btn">컷 보기</span><span class="btn p">승인</span></div></div>
+   <div class="msg me">3번 컷은 더 밝은 영상으로 바꿔 줘</div>
+  </div>
+  <div class="field">무엇을 바꿀까요? 예: 자막 더 크게</div>
+ </div>
+ <div style="display:grid;grid-template-rows:1fr 36%;min-height:0">
+  <div style="padding:1.2cqw;background:#111315;min-height:0">${phone('엔진이 차에 실리기 전 관문')}</div>
+  ${timeline({tracks:['video','sub','music'],ph:.12})}
+ </div>
+</div>`);
+
+/* D 대본 문서형 */
+const rowsD=lines.slice(0,6).map((l,i)=>`<div class="sent ${i===3?'on':''}"><div class="th" style="background:linear-gradient(90deg,${cuts[i][1]} 50%,${cuts[i+1][1]} 50%)"></div><div><p>${l}${i===3?'<span style="border-left:.2cqw solid #e8251a;margin-left:.2cqw"></span>':''}</p><small>컷 ${i*2+1}·${i*2+2} · ${(cuts[i][0]).toFixed(1)}초</small></div></div>`).join('');
+document.getElementById('mD').innerHTML=win('AetherCut — 대본',`
+<div class="body" style="grid-template-columns:6% 1fr 26%;grid-template-rows:1fr 17%">
+ <div class="pan" style="grid-row:1/3;padding:1cqw .6cqw;display:grid;align-content:start;gap:.9cqw">${steps.map((s,i)=>`<div style="width:2.6cqw;height:2.6cqw;border-radius:.6cqw;display:grid;place-items:center;font-size:1cqw;background:${i===3?'#e8251a':i<3?'#1f6b4a':'#2c3136'}">${i+1}</div>`).join('')}</div>
+ <div style="padding:1.4cqw 2cqw;overflow:hidden"><div style="font-size:1.8cqw;font-weight:700;margin-bottom:.4cqw">엔진 테스트 3가지</div><div style="color:#8d959e;font-size:1.05cqw;margin-bottom:1cqw">문장을 고치면 자막·목소리가 다시 만들어져요</div>${rowsD}</div>
+ <div class="pan" style="border-right:0;border-left:1px solid #2a2e33">${phone('출력과 연비를 재요')}</div>
+ <div style="grid-column:2/4">${timeline({tracks:['video'],ph:.28})}</div>
+</div>`);
+
+/* 비교표 */
+const crit=[['처음 쓰는 사람도 쉬움',[5,2,4,4]],['7단계 확인·승인 흐름',[5,2,3,4]],['타임라인 세밀 편집',[4,5,3,2]],['AI 도우미와 어울림',[4,3,5,3]],['만들기 쉬움(빨리 완성)',[5,2,3,3]]];
+const dots=n=>'●'.repeat(n)+'<i>'+'●'.repeat(5-n)+'</i>';
+document.getElementById('cmpBody').innerHTML=crit.map(([k,v])=>`<tr><td>${k}</td>${v.map(n=>`<td class="m" aria-label="5점 중 ${n}점">${dots(n)}</td>`).join('')}</tr>`).join('');
+}
+</script>
+</body>
+</html>
