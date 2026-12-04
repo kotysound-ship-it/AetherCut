@@ -3,6 +3,7 @@ import { media, sec, type Project, type ProjectSummary } from "./types";
 import { Timeline } from "./Timeline";
 import { StepView } from "./StepView";
 import { SettingsModal } from "./Settings";
+import { Assistant } from "./Assistant";
 import { EngineProvider, RunPanel, useEngine } from "./engine";
 
 const STEP_HINT: Record<string, string> = {
@@ -72,6 +73,7 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
   const [spend, setSpend] = useState(0);
   const [limit, setLimit] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [assistOpen, setAssistOpen] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -180,7 +182,7 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
             이번 달 AI <b>{spend.toLocaleString()}원</b>
             {limit ? <em> / {limit.toLocaleString()}원</em> : null}
           </span>
-          <button className="btn soft" disabled title="4-4에서 연결합니다">
+          <button className={`btn soft ${assistOpen ? "on" : ""}`} disabled={!project} title="말로 지시하기" onClick={() => setAssistOpen((o) => !o)}>
             {Icon.spark}
             AI 도우미
           </button>
@@ -259,7 +261,8 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
         ) : null}
       </main>
 
-      <aside className="panel preview" aria-label="미리보기">
+      {assistOpen && project ? <Assistant project={project} onClose={() => setAssistOpen(false)} /> : null}
+      <aside className="panel preview" aria-label="미리보기" hidden={assistOpen && Boolean(project)}>
         <div className="panel-title">미리보기</div>
         <div className="stage">
           {project?.final ? (

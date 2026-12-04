@@ -37,5 +37,6 @@ workspace/목소리-샘플/
 workspace/voices*.json
 workspace/templates-index.json
 workspace/settings.json
+workspace/prompts.json
 workspace/google-tts-usage.json
 workspace/.preview*.mp3

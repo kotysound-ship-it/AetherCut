@@ -7,6 +7,9 @@ contextBridge.exposeInMainWorld("aether", {
   monthSpend: () => ipcRenderer.invoke("usage:month"),
   audioPeaks: (dir, rel) => ipcRenderer.invoke("audio:peaks", dir, rel),
   saveTimeline: (dir, data) => ipcRenderer.invoke("timeline:save", dir, data),
+  // 4-4 내 프롬프트
+  getPrompts: () => ipcRenderer.invoke("prompts:get"),
+  savePrompts: (list) => ipcRenderer.invoke("prompts:save", list),
   // 4-3 설정
   getSettings: () => ipcRenderer.invoke("settings:get"),
   saveSettings: (s) => ipcRenderer.invoke("settings:save", s),

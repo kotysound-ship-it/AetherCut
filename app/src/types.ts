@@ -59,6 +59,7 @@ export type Project = {
   mine: Clip[];
   timeline: TimelineEdit | null;
   autoProps: RenderedProps | null; // 직접 편집 전 자동 배치(원래대로)
+  assistant: AssistTurn[]; // 4-4 AI 도우미 대화(assistant.jsonl)
   steps: Step[];
 };
 
@@ -73,6 +74,9 @@ export type Settings = {
   defaults?: { preset?: "vlog" | "minimal" | "punchy"; voice?: boolean; voiceProfile?: Project["meta"]["voice"] | null };
 };
 export type KeyInfo = { name: string; label: string; use: string; url?: string; important?: boolean; where: "keychain" | "env" | "none"; tail: string };
+export type AssistAction = { kind: string; arg: string; line: number; text: string; highlight: string; why: string };
+export type AssistTurn = { at: string; role: "user" | "assistant"; text: string; actions?: AssistAction[] };
+export type PromptPreset = { label: string; text: string };
 export type EngineMsg = { id: number; line?: string; stream?: "out" | "err"; lines?: string[]; code?: number };
 
 declare global {
@@ -83,6 +87,8 @@ declare global {
       monthSpend(): Promise<number>;
       audioPeaks(dir: string, rel: string): Promise<{ rate: number; peaks: number[] }>;
       saveTimeline(dir: string, data: TimelineEdit | null): Promise<boolean>;
+      getPrompts(): Promise<PromptPreset[]>;
+      savePrompts(list: PromptPreset[]): Promise<PromptPreset[]>;
       getSettings(): Promise<Settings>;
       saveSettings(s: Settings): Promise<Settings>;
       keyStatus(): Promise<KeyInfo[]>;

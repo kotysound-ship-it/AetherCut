@@ -26,6 +26,19 @@ const SETTINGS = path.join(WORKSPACE, "settings.json"); // engine/src/settings.t
 function readSettings() {
   return readJson(SETTINGS) ?? {};
 }
+// 4-4 내 프롬프트(자주 쓰는 지시문)
+const PROMPTS = path.join(WORKSPACE, "prompts.json");
+function savePrompts(list) {
+  if (!Array.isArray(list)) throw new Error("형식이 맞지 않습니다.");
+  const clean = list
+    .filter((x) => x && typeof x.text === "string" && x.text.trim())
+    .slice(0, 50)
+    .map((x) => ({ label: String(x.label ?? x.text).trim().slice(0, 30), text: x.text.trim().slice(0, 500) }));
+  fs.mkdirSync(WORKSPACE, { recursive: true });
+  fs.writeFileSync(PROMPTS, JSON.stringify(clean, null, 2) + "\n");
+  return clean;
+}
+
 function saveSettings(next) {
   const limit = next?.monthLimitKrw;
   const d = next?.defaults ?? {};
@@ -132,8 +145,15 @@ function loadProject(dir) {
   const mine = readJson(p("assets", "mine", "index.json")) ?? [];
   const timeline = readJson(p("timeline.json"));
   const autoProps = readJson(p("output", "auto.props.json"));
+  const assistant = (readText(p("assistant.jsonl")) ?? "").split("\n").flatMap((l) => {
+    try {
+      return l ? [JSON.parse(l)] : [];
+    } catch {
+      return [];
+    }
+  });
   return {
-    dir, meta, script, storyboard, broll, narration, props, final, steps, music, mine, timeline, autoProps,
+    dir, meta, script, storyboard, broll, narration, props, final, steps, music, mine, timeline, autoProps, assistant,
     upload: filled(upload) ? upload : null,
     research: filled(research) ? research : null,
   };
@@ -217,6 +237,7 @@ const ALLOWED = new Set([
   "research", "choose", "new", "script", "pick", "storyboard", "broll", "voices", "voice", "narrate",
   "music", "music-pick", "music-make", "use-template", "templates", "render", "upload", "voice-on", "voice-off",
   "footage", "footage-place", "footage-remove", "footage-make",
+  "assist", "line-edit", "look",
 ]);
 let job = null; // { id, child, sender, recent: string[] }
 
@@ -336,6 +357,8 @@ app.whenReady().then(() => {
   ipcMain.handle("projects:list", () => listProjects());
   ipcMain.handle("project:load", (_e, dir) => loadProject(String(dir)));
   ipcMain.handle("usage:month", () => monthSpendKrw());
+  ipcMain.handle("prompts:get", () => readJson(PROMPTS) ?? []);
+  ipcMain.handle("prompts:save", (_e, list) => savePrompts(list));
   ipcMain.handle("settings:get", () => readSettings());
   ipcMain.handle("settings:save", (_e, next) => saveSettings(next));
   ipcMain.handle("keys:status", () => keyStatus(ENV_FILE));

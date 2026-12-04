@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { PRESETS } from "../remotion/Short.js";
+import { assist, editLine } from "./assist.js";
 import { collectBroll } from "./broll.js";
 import { WORKSPACE_DIR } from "./paths.js";
 import { createProject, findProject } from "./project.js";
@@ -68,6 +69,28 @@ async function main() {
       });
       console.log(`\n   전체 보기: ${path.join(dir, "02_script.md")}`);
       console.log(`   고르기:   npm run pick -- "${name}" 번호`);
+      return;
+    }
+    case "assist": {
+      // npm run assist -- "프로젝트 이름" "지시"   (4-4 AI 도우미: 답 + 할 일 목록)
+      const [name, ...words] = rest;
+      const request = words.join(" ").trim();
+      if (!name || !request) throw new Error('예: npm run assist -- "육아템 추천" "훅을 더 자극적으로 바꿔줘"');
+      const r = await assist(findProject(name), request, autoYes);
+      if (!r) return;
+      console.log(`\n💬 ${r.reply}`);
+      if (r.actions.length) {
+        console.log("\n   제안하는 할 일:");
+        r.actions.forEach((a, i) => console.log(`   ${i + 1}. ${a.kind}${a.kind === "edit_line" ? ` ${a.line}번 → "${a.text}"` : a.arg ? ` (${a.arg})` : ""} — ${a.why}`));
+      }
+      return;
+    }
+    case "line-edit": {
+      // npm run line-edit -- "프로젝트 이름" 문장번호 "새 문장" ["강조 단어"]
+      const [name, num, text, highlight = ""] = rest;
+      if (!name || !num || !text) throw new Error('예: npm run line-edit -- "육아템 추천" 1 "이거 모르면 손해예요" "손해"');
+      const r = editLine(findProject(name), Number(num), text, highlight);
+      console.log(`✅ ${num}번 문장을 바꿨습니다.\n   전: ${r.before}\n   후: ${r.after}`);
       return;
     }
     case "pick": {

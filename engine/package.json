@@ -36,7 +36,9 @@
     "templates": "tsx src/cli.ts templates",
     "template": "tsx src/cli.ts template",
     "template-make": "tsx src/cli.ts template-make",
-    "use-template": "tsx src/cli.ts use-template"
+    "use-template": "tsx src/cli.ts use-template",
+    "assist": "tsx src/cli.ts assist",
+    "line-edit": "tsx src/cli.ts line-edit"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

@@ -78,13 +78,23 @@ export async function askYes(autoYes: boolean): Promise<boolean> {
     // 기다리는 동안만 입력 통로를 붙잡고, 답을 받으면 놓아 준다(안 그러면 작업이 끝나도 엔진이 안 꺼진다).
     const stdin = process.stdin as NodeJS.ReadStream & { ref?: () => void; unref?: () => void };
     stdin.ref?.();
+    // readline 대신 한 줄을 직접 읽는다(readline 은 입력 통로를 다시 열 때 답을 놓치고 바로 "닫힘"으로 끝나는 경우가 있었다).
     const answer = await new Promise<string>((resolve) => {
-      const rl = readline.createInterface({ input: stdin });
-      rl.once("line", (l) => {
-        rl.close();
-        resolve(l);
-      });
-      rl.once("close", () => resolve("n"));
+      let buf = "";
+      const done = (v: string) => {
+        stdin.off("data", onData);
+        stdin.off("end", onEnd);
+        resolve(v);
+      };
+      const onData = (d: Buffer | string) => {
+        buf += d.toString();
+        const i = buf.indexOf("\n");
+        if (i >= 0) done(buf.slice(0, i));
+      };
+      const onEnd = () => done(buf);
+      stdin.on("data", onData);
+      stdin.once("end", onEnd);
+      stdin.resume();
     });
     stdin.pause();
     stdin.unref?.();
