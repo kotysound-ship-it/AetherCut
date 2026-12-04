@@ -48,6 +48,12 @@ const Icon = {
 
 export function App() {
   const [reloadKey, setReloadKey] = useState(0);
+  // 엔진 명령 없이 파일만 바꾼 뒤(참고 이미지 첨부 등) 화면을 다시 읽게 하는 신호
+  useEffect(() => {
+    const h = () => setReloadKey((k) => k + 1);
+    window.addEventListener("aether:reload", h);
+    return () => window.removeEventListener("aether:reload", h);
+  }, []);
   const [focusNewest, setFocusNewest] = useState(false);
   return (
     <EngineProvider
@@ -323,7 +329,7 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
             <video
               ref={videoRef}
               className="phone"
-              src={media(project.dir, project.final)}
+              src={`${media(project.dir, project.final)}?v=${project.finalAt}`}
               preload="metadata"
               onClick={toggle}
               onPlay={() => setPlaying(true)}

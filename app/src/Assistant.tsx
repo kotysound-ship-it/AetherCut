@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useEngine } from "./engine";
+import { RefDrop } from "./RefDrop";
 import type { AssistAction, Project, PromptPreset } from "./types";
 
 /** 할 일 → 엔진 명령 · 화면 이름 · 비용 표시 */
@@ -34,6 +35,8 @@ function plan(a: AssistAction, dir: string): { args: string[]; title: string; pa
       return { args: ["render", dir], title: "영상 렌더", paid: false };
     case "upload":
       return { args: ["upload", dir, ...(arg ? [arg] : [])], title: "업로드 글 만들기", paid: true };
+    case "anim":
+      return { args: ["anim", dir, arg || "all", "-", a.text ?? ""], title: arg && arg !== "all" ? `3D 애니메이션 · 컷 ${arg}` : "3D 애니메이션 · 모든 컷", paid: true };
     default:
       return null;
   }
@@ -68,7 +71,8 @@ export function Assistant({ project, onClose }: { project: Project; onClose: () 
     const p = plan(a, project.dir);
     if (!p) return false;
     setDone((d) => ({ ...d, [key]: "run" }));
-    const ok = await engine.start(p.args, `AI 도우미 · ${p.title}`);
+    let ok = await engine.start(p.args, `AI 도우미 · ${p.title}`);
+    if (ok && project.final && ["anim", "broll"].includes(p.args[0]!)) ok = await engine.start(["render", project.dir], "바뀐 컷 반영 · 다시 렌더");
     setDone((d) => ({ ...d, [key]: ok ? "ok" : "fail" }));
     return ok;
   };
@@ -171,6 +175,10 @@ export function Assistant({ project, onClose }: { project: Project; onClose: () 
           ))}
         </div>
       ) : null}
+
+      <div className="as-refs">
+        <RefDrop project={project} compact />
+      </div>
 
       <form
         className="as-input"

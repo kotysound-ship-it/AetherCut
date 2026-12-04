@@ -1,5 +1,5 @@
 // 화면에 열어 주는 통로. 여기 적힌 기능만 화면에서 쓸 수 있다.
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("aether", {
   listProjects: () => ipcRenderer.invoke("projects:list"),
@@ -49,4 +49,9 @@ contextBridge.exposeInMainWorld("aether", {
   workspaceList: (rel) => ipcRenderer.invoke("workspace:list", rel),
   pickVideos: () => ipcRenderer.invoke("dialog:videos"),
   pickReference: () => ipcRenderer.invoke("dialog:reference"),
+  // 참고 이미지(제품 사진 등) 첨부: 끌어다 놓은 파일의 경로 · 파일 고르기 · 프로젝트에 넣기/빼기
+  pathForFile: (file) => webUtils.getPathForFile(file),
+  pickImages: () => ipcRenderer.invoke("dialog:images"),
+  addRefs: (dir, paths) => ipcRenderer.invoke("refs:add", dir, paths),
+  removeRef: (dir, name) => ipcRenderer.invoke("refs:remove", dir, name),
 });

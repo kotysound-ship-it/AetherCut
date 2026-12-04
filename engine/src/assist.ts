@@ -4,6 +4,7 @@ import { z } from "zod";
 import { askStructured } from "./claude.js";
 import { renderMarkdown, type SavedScript } from "./script.js";
 import { renderStoryboard, wrapSubtitle, type Storyboard } from "./storyboard.js";
+import { refImages } from "./anim.js";
 import { listTemplates } from "./template.js";
 
 /**
@@ -30,6 +31,7 @@ const Action = z.object({
       "music", // 배경음악 찾기 (arg = 영어 분위기 검색어)
       "render", // 영상 렌더
       "upload", // 업로드 글 만들기 (arg = 추가 요청)
+      "anim", // AI 3D 애니메이션 만들기/다시 만들기 (arg = "all" 또는 컷 번호들 "2,5", text = 원하는 느낌·바꿀 점)
     ])
     .describe("할 일 종류"),
   arg: z.string().describe("종류별 값(검색어·요청·번호·스타일·템플릿 id 등). 필요 없으면 빈 문자열"),
@@ -60,7 +62,8 @@ const SYSTEM = `당신은 숏폼 영상 제작 앱 AetherCut 안의 AI 도우미
 - 아직 안 된 앞 단계가 있으면 그 단계부터 제안합니다(예: 스크립트를 고르기 전에는 스토리보드를 만들 수 없음).
 - 유료 단계(script·storyboard·research·upload·narrate·broll 의 AI 확인)는 실행할 때 앱이 비용 승인을 따로 받는다는 점을 기억하고, 한 번에 너무 많은 유료 단계를 붙이지 않습니다.
 - 저작권: 유명인·캐릭터·방송/영화 장면·저작권 음악·남의 영상 원문을 쓰라는 요청은 하지 않고 대안을 말합니다.
-- "자막 색을 노랗게"처럼 지금 앱에 없는 세부 조절은, 가까운 스타일(look)이나 템플릿을 제안하고 직접 조절은 아직 안 된다고 솔직히 말합니다.`;
+- "자막 색을 노랗게"처럼 지금 앱에 없는 세부 조절은, 가까운 스타일(look)이나 템플릿을 제안하고 직접 조절은 아직 안 된다고 솔직히 말합니다.
+- 사용자가 참고 이미지(제품 사진 등)를 첨부했고 3D 애니메이션에 반영하길 원하면 anim 을 씁니다(arg 는 "all" 또는 바꿀 컷 번호, text 에 바꿀 점을 한국어로). 첨부 이미지는 3D 계획·그림에 자동으로 들어갑니다.`;
 
 const HISTORY = "assistant.jsonl";
 type Turn = { at: string; role: "user" | "assistant"; text: string; actions?: AssistAction[] };
@@ -120,11 +123,13 @@ function projectState(projectDir: string): string {
 
 export async function assist(projectDir: string, request: string, autoYes: boolean): Promise<AssistReply | null> {
   const history = readHistory(projectDir).slice(-8);
+  const refs = refImages(projectDir); // 사용자가 첨부한 참고 이미지(3D 칸·AI 도우미 공통)
   const past = history.map((t) => `${t.role === "user" ? "사용자" : "도우미"}: ${t.text}${t.actions?.length ? ` [할 일: ${t.actions.map((a) => a.kind).join(", ")}]` : ""}`).join("\n");
   const userText = [
     "## 지금 프로젝트 상태",
     projectState(projectDir),
     past ? `\n## 최근 대화\n${past}` : "",
+    refs.length ? `\n## 첨부한 참고 이미지\n${refs.length}장(아래 그림). 3D 애니메이션 계획·그림에 쓰입니다.` : "",
     `\n## 사용자의 새 지시\n${request}`,
   ].join("\n");
   const r = await askStructured({
@@ -138,6 +143,7 @@ export async function assist(projectDir: string, request: string, autoYes: boole
     stage: "assist",
     autoYes,
     waitingMessage: "AI 도우미가 생각하는 중…",
+    ...(refs.length ? { images: refs.map((file, i) => ({ label: `첨부한 참고 이미지 ${i + 1}`, file })) } : {}),
   });
   if (!r) return null;
   const now = new Date().toISOString();

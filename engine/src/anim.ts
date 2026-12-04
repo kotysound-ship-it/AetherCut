@@ -76,7 +76,8 @@ Rules:
 - Characters must be original (no famous characters, brands, logos, real people). Cute, expressive, high quality 3D.
 - No written text, letters, subtitles or logos inside images/videos (subtitles are added later).
 - Each cut: a key frame (first frame) prompt and a motion prompt for a single continuous shot with no scene cuts.
-- Match each cut's meaning to its narration line, but show it with the characters.`;
+- Match each cut's meaning to its narration line, but show it with the characters.
+- If the user attached reference images, they are authoritative: a product photo means that exact product must appear as a faithful 3D object (same shape, material, colors, label layout) wherever the story needs a product, replacing any generic product (e.g. a plain bottle). Describe it precisely in English in "characters" (as an object entry) and in each cut where it appears. Product label text may appear only as printed on the reference.`;
 
 function readJson<T>(f: string): T | null {
   try {
@@ -86,8 +87,22 @@ function readJson<T>(f: string): T | null {
   }
 }
 const dirOf = (projectDir: string) => path.join(projectDir, "assets", "ai3d");
+const MAX_REFS = 6;
+/** 사용자가 첨부한 참고 이미지(제품 사진·캐릭터 예시 등). 앱이 JPEG로 바꿔 assets/ai3d/refs 에 넣는다 */
+export function refImages(projectDir: string): string[] {
+  const d = path.join(dirOf(projectDir), "refs");
+  if (!fs.existsSync(d)) return [];
+  return fs
+    .readdirSync(d)
+    .filter((f) => /\.jpe?g$/i.test(f))
+    .sort()
+    .slice(0, MAX_REFS)
+    .map((f) => path.join(d, f));
+}
+const refsKey = (refs: string[]) => refs.map((r) => `${path.basename(r)}:${fs.statSync(r).size}`).join("|");
 
 export async function makePlan(projectDir: string, note: string, autoYes: boolean): Promise<AnimPlan | null> {
+  const refs = refImages(projectDir);
   const board = readJson<Storyboard>(path.join(projectDir, "03_storyboard.json"));
   if (!board) throw new Error("먼저 스토리보드를 만들어 주세요.");
   const meta = readJson<Record<string, any>>(path.join(projectDir, "project.json")) ?? {};
@@ -95,7 +110,7 @@ export async function makePlan(projectDir: string, note: string, autoYes: boolea
   const plan = await askStructured({
     what: "3D 애니메이션 계획(캐릭터·컷별 장면) 만들기",
     system: PLAN_SYSTEM,
-    userText: `주제: ${meta.name}\n${note ? `원하는 느낌(사용자): ${note}\n` : ""}컷 목록:\n${lines}\n\ncuts 에 컷마다 하나씩(번호 그대로) 답해 주세요.`,
+    userText: `주제: ${meta.name}\n${note ? `원하는 느낌(사용자): ${note}\n` : ""}${refs.length ? `사용자가 참고 이미지 ${refs.length}장을 첨부했습니다(아래 그림).\n` : ""}컷 목록:\n${lines}\n\ncuts 에 컷마다 하나씩(번호 그대로) 답해 주세요.`,
     schema: Plan,
     outputLow: 1500,
     outputHigh: 4000,
@@ -103,10 +118,11 @@ export async function makePlan(projectDir: string, note: string, autoYes: boolea
     stage: "anim_plan",
     autoYes,
     waitingMessage: "AI가 캐릭터와 컷별 장면을 짜는 중…",
+    ...(refs.length ? { images: refs.map((file, i) => ({ label: `참고 이미지 ${i + 1} (사용자가 첨부, 요청 내용 참고)`, file })) } : {}),
   });
   if (!plan) return null;
   fs.mkdirSync(dirOf(projectDir), { recursive: true });
-  fs.writeFileSync(path.join(dirOf(projectDir), "plan.json"), JSON.stringify({ ...plan, note, createdAt: new Date().toISOString() }, null, 2) + "\n");
+  fs.writeFileSync(path.join(dirOf(projectDir), "plan.json"), JSON.stringify({ ...plan, note, refs: refsKey(refs), createdAt: new Date().toISOString() }, null, 2) + "\n");
   console.log(`🎨 ${plan.summary}`);
   return plan;
 }
@@ -215,13 +231,19 @@ export async function animate(projectDir: string, opts: { cuts: number[]; model:
   const targets = (opts.cuts.length ? board.cuts.filter((c) => opts.cuts.includes(c.index)) : board.cuts).map((c) => ({ ...c, len: c.end - c.start }));
   if (!targets.length) throw new Error("만들 컷이 없습니다.");
   if (plan && targets.some((t) => !plan!.cuts.find((p) => p.cut === t.index))) plan = null; // 스토리보드가 바뀌었으면 다시 계획
+  const refs = refImages(projectDir);
+  const refsChanged = Boolean(plan) && (plan as AnimPlan & { refs?: string }).refs !== undefined ? (plan as AnimPlan & { refs?: string }).refs !== refsKey(refs) : Boolean(plan) && refs.length > 0;
+  if (refsChanged) {
+    console.log("   참고 이미지가 바뀌어 캐릭터·장면 계획과 캐릭터 시트를 새로 만듭니다.");
+    plan = null;
+  }
   if (!plan) {
     plan = await makePlan(projectDir, opts.note, opts.autoYes);
     if (!plan) return null;
   }
 
   const sheet = path.join(dir, "characters.jpg");
-  const needSheet = !fs.existsSync(sheet) || opts.replan;
+  const needSheet = !fs.existsSync(sheet) || opts.replan || refsChanged;
   const clipSecs = targets.map((t) => clampSec(opts.model, t.len));
   const usd = (needSheet ? IMAGE_USD : 0) + targets.length * IMAGE_USD + clipSecs.reduce((a, s) => a + s, 0) * spec.usdPerSec;
   console.log(`\n💰 3D 애니메이션 만들기 — ${spec.label}`);
@@ -237,7 +259,11 @@ export async function animate(projectDir: string, opts: { cuts: number[]; model:
   const cast = plan.characters.map((c) => `${c.name}: ${c.look}`).join(" ");
   if (needSheet) {
     console.log("   캐릭터 시트 그리는 중…");
-    await makeImage(`Character sheet, full body, all characters side by side on a plain soft background. ${cast}. Style: ${style}. No text.`, [], sheet);
+    await makeImage(
+      `Character sheet, full body, all characters and objects side by side on a plain soft background. ${cast}. Style: ${style}.${refs.length ? " The attached reference images are authoritative: reproduce any product from them faithfully as a 3D object (shape, material, colors, label layout)." : " No text."}`,
+      refs,
+      sheet,
+    );
     logSpend({ project, stage: "anim_image", model: IMAGE_MODEL, usd: IMAGE_USD, detail: "characters" });
   }
 
@@ -251,7 +277,11 @@ export async function animate(projectDir: string, opts: { cuts: number[]; model:
     const vid = path.join(dir, `cut-${num}.mp4`);
     try {
       process.stdout.write(`   컷 ${t.index}: 장면 그림…`);
-      await makeImage(`${p.image}. Characters (keep exactly as in the reference sheet): ${cast}. Style: ${style}. Vertical 9:16. No text, no letters.`, [sheet], img);
+      await makeImage(
+        `${p.image}. Characters and objects (keep exactly as in the first reference image, the sheet): ${cast}. Style: ${style}. Vertical 9:16.${refs.length ? " Any product must match the attached product reference exactly; no other text." : " No text, no letters."}`,
+        [sheet, ...refs],
+        img,
+      );
       logSpend({ project, stage: "anim_image", model: IMAGE_MODEL, usd: IMAGE_USD, detail: `cut ${t.index}` });
       process.stdout.write(` 움직이는 영상(${clipSecs[i]}초)…`);
       const motion = `${p.motion}. In a single continuous shot. No scene cuts. Keep the characters and style exactly as in the image. No text. No dialogue.`;

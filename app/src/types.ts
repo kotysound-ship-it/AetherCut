@@ -58,6 +58,7 @@ export type Project = {
   narration: { commercial?: boolean; lines: { line: number; commercial?: boolean; plan?: string }[] } | null;
   props: RenderedProps | null;
   final: string | null;
+  finalAt: number;
   upload: string | null;
   research: string | null;
   music: { query: string; list: MusicCandidate[] } | null;
@@ -65,6 +66,8 @@ export type Project = {
   timeline: TimelineEdit | null;
   autoProps: RenderedProps | null; // 직접 편집 전 자동 배치(원래대로)
   assistant: AssistTurn[]; // 4-4 AI 도우미 대화(assistant.jsonl)
+  refs: { name: string; rel: string }[]; // 첨부한 참고 이미지(AI 3D·AI 도우미)
+  animPlan: { summary: string; characters: string[] } | null;
   steps: Step[];
 };
 
@@ -140,6 +143,10 @@ declare global {
       workspaceList(rel: string): Promise<{ name: string; dir: boolean }[]>;
       pickVideos(): Promise<string[]>;
       pickReference(): Promise<string | null>;
+      pathForFile(file: File): string;
+      pickImages(): Promise<string[]>;
+      addRefs(dir: string, paths: string[]): Promise<string[]>;
+      removeRef(dir: string, name: string): Promise<boolean>;
     };
   }
 }

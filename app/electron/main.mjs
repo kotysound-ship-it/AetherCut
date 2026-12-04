@@ -146,6 +146,7 @@ function loadProject(dir) {
   const upload = readText(p("06_upload.md"));
   const research = readText(p("01_research.md"));
   const final = fs.existsSync(p("output", "final.mp4")) ? "output/final.mp4" : null;
+  const finalAt = final ? Math.round(fs.statSync(p("output", "final.mp4")).mtimeMs) : 0; // 다시 렌더하면 미리보기가 새 파일을 읽도록
   const voiceOff = meta.voice === false || meta.voiceOff === true || (props && props.lines?.every((l) => !l.audio));
 
   const steps = [
@@ -165,6 +166,11 @@ function loadProject(dir) {
   });
   const music = readJson(p("audio", "music-candidates.json"));
   const mine = readJson(p("assets", "mine", "index.json")) ?? [];
+  // AI 3D: 첨부한 참고 이미지 · 계획 요약
+  const refsDir = p("assets", "ai3d", "refs");
+  const refs = fs.existsSync(refsDir) ? fs.readdirSync(refsDir).filter((f) => /\.jpe?g$/i.test(f)).sort().map((f) => ({ name: f, rel: `assets/ai3d/refs/${f}` })) : [];
+  const animPlanRaw = readJson(p("assets", "ai3d", "plan.json"));
+  const animPlan = animPlanRaw ? { summary: animPlanRaw.summary ?? "", characters: (animPlanRaw.characters ?? []).map((c) => c.name) } : null;
   const timeline = readJson(p("timeline.json"));
   const autoProps = readJson(p("output", "auto.props.json"));
   const assistant = (readText(p("assistant.jsonl")) ?? "").split("\n").flatMap((l) => {
@@ -175,7 +181,7 @@ function loadProject(dir) {
     }
   });
   return {
-    dir, meta, script, storyboard, broll, narration, props, final, steps, music, mine, timeline, autoProps, assistant,
+    dir, meta, script, storyboard, broll, narration, props, final, steps, music, mine, timeline, autoProps, assistant, refs, animPlan, finalAt,
     upload: filled(upload) ? upload : null,
     research: filled(research) ? research : null,
   };
@@ -501,6 +507,44 @@ app.whenReady().then(() => {
   ipcMain.handle("workspace:list", (_e, rel) => listWorkspace(rel));
   // 직접 촬영한 영상 고르기(macOS 파일 선택 창). 고른 경로만 엔진에 넘긴다.
   // 레퍼런스 영상 하나 고르기(분석만 하고 원본은 건드리지 않음)
+  // 참고 이미지 첨부(최대 6장): JPEG로 바꾸고(긴 변 1600px) 프로젝트 assets/ai3d/refs 에 넣는다
+  ipcMain.handle("dialog:images", async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const r = await dialog.showOpenDialog(win, {
+      title: "참고 이미지 고르기",
+      buttonLabel: "첨부",
+      properties: ["openFile", "multiSelections"],
+      filters: [{ name: "이미지", extensions: ["jpg", "jpeg", "png", "webp", "heic", "gif", "tiff", "bmp"] }],
+    });
+    return r.canceled ? [] : r.filePaths;
+  });
+  ipcMain.handle("refs:add", async (_e, dir, paths) => {
+    const base = insideProjects(String(dir));
+    if (!base || path.dirname(base) !== PROJECTS) throw new Error("프로젝트를 찾을 수 없습니다.");
+    const out = path.join(base, "assets", "ai3d", "refs");
+    fs.mkdirSync(out, { recursive: true });
+    const have = fs.readdirSync(out).filter((f) => /\.jpe?g$/i.test(f)).length;
+    const list = (Array.isArray(paths) ? paths : []).map(String).filter((f) => f && fs.existsSync(f) && fs.statSync(f).isFile());
+    if (have + list.length > 6) throw new Error("참고 이미지는 6장까지 넣을 수 있어요. 필요 없는 이미지를 빼 주세요.");
+    const added = [];
+    for (const [i, src] of list.entries()) {
+      const name = `ref-${Date.now()}-${i + 1}.jpg`;
+      try {
+        await new Promise((res, rej) =>
+          execFile("sips", ["-s", "format", "jpeg", "-s", "formatOptions", "88", "-Z", "1600", src, "--out", path.join(out, name)], (err) => (err ? rej(err) : res())),
+        );
+        added.push(name);
+      } catch {
+        throw new Error(`${path.basename(src)}: 이미지 파일로 열 수 없습니다.`);
+      }
+    }
+    return added;
+  });
+  ipcMain.handle("refs:remove", (_e, dir, name) => {
+    const file = insideProjects(String(dir), "assets", "ai3d", "refs", path.basename(String(name)));
+    if (file && fs.existsSync(file)) fs.rmSync(file);
+    return true;
+  });
   ipcMain.handle("dialog:reference", async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showOpenDialog(win, {

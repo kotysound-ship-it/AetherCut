@@ -1,3 +1,4 @@
+import { RefDrop } from "./RefDrop";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AskRow, useEngine } from "./engine";
 import { ANIM_MODELS, media, sec, type AnimModel, type GoogleVoice, type Project, type ResearchCandidate, type ScriptLine, type TemplateInfo, type TypecastVoice } from "./types";
@@ -373,7 +374,8 @@ function Storyboard({ project, selectedCut, onSelectCut }: Omit<Props, "stepKey"
           <div className="cuts">
             {board.cuts.map((c) => {
               const pick = picks.get(c.index);
-              const src = rendered.get(c.index)?.src ?? null;
+              // 컷 영상을 바꾸면(3D·다른 스톡·내 영상) 렌더 전에도 카드에 바로 보이게: 고른 원본 영상을 먼저 쓴다
+              const src = pick?.file ?? rendered.get(c.index)?.src ?? null;
               return (
                 <button
                   key={c.index}
@@ -384,7 +386,7 @@ function Storyboard({ project, selectedCut, onSelectCut }: Omit<Props, "stepKey"
                   }}
                 >
                   <div className="thumb">
-                    {src ? <video src={`${media(project.dir, src)}#t=0.6`} preload="metadata" muted /> : <div className="no-video">영상 없음</div>}
+                    {src ? <video key={src} src={`${media(project.dir, src)}#t=${((pick?.from ?? 0) + 0.6).toFixed(1)}`} preload="metadata" muted /> : <div className="no-video">영상 없음</div>}
                     <span className="dur">{(c.end - c.start).toFixed(1)}초</span>
                   </div>
                   <div className="cut-body">
@@ -432,14 +434,14 @@ function SourceView({ project, selectedCut }: { project: Project; selectedCut: n
 
       <Section title="배경 영상(스톡)" note={`${picks.length} / ${total}컷 채워짐 · 내 영상으로 못 채운 컷을 무료 스톡(Pixabay)으로 채웁니다. 장면이 맞는지 AI가 확인합니다.`} right={<Paid />}>
         <div className="btn-row">
-          <button className="btn primary" disabled={busy || !total} onClick={() => void start(["broll", project.dir], "배경 영상 모으기")}>
+          <button className="btn primary" disabled={busy || !total} onClick={() => void runAndRerender(start, project, ["broll", project.dir], "배경 영상 모으기")}>
             빠진 컷 영상 찾기
           </button>
           <button
             className="btn"
             disabled={busy || !selectedCut}
             title={selectedCut ? "" : "스토리보드나 타임라인에서 컷을 먼저 고르세요"}
-            onClick={() => selectedCut && void start(["broll", project.dir, String(selectedCut)], `컷 ${selectedCut} 다른 영상으로`)}
+            onClick={() => selectedCut && void runAndRerender(start, project, ["broll", project.dir, String(selectedCut)], `컷 ${selectedCut} 다른 영상으로`)}
           >
             {selectedCut ? `컷 ${selectedCut} 다른 영상으로` : "고른 컷 다른 영상으로"}
           </button>
@@ -470,6 +472,14 @@ function SourceView({ project, selectedCut }: { project: Project; selectedCut: n
   );
 }
 
+
+/** 컷 영상을 바꾸는 명령을 실행하고, 성공했고 이미 완성 영상이 있으면 자동으로 다시 렌더한다(무료, 이 Mac에서) */
+async function runAndRerender(start: (a: string[], l: string) => Promise<boolean>, project: Project, args: string[], label: string) {
+  if (!(await start(args, label))) return false;
+  if (project.final) await start(["render", project.dir], "바뀐 컷 반영 · 다시 렌더");
+  return true;
+}
+
 /** AI 3D 애니메이션(anim.ts): 모든 컷 또는 고른 컷을 3D 캐릭터 영상으로 */
 function Anim3D({ project, selectedCut }: { project: Project; selectedCut: number | null }) {
   const { start, busy } = useEngine();
@@ -481,14 +491,16 @@ function Anim3D({ project, selectedCut }: { project: Project; selectedCut: numbe
     void window.aether.getSettings().then((st) => st.anim?.model && setModel(st.anim.model));
   }, [project.meta.anim?.model]);
   const cuts = project.storyboard?.cuts ?? [];
-  const aiCuts = (project.broll ?? []).filter((p) => p.provider === "ai").length;
+  const aiPicks = (project.broll ?? []).filter((p) => p.provider === "ai");
+  const aiCuts = aiPicks.length;
+  const voiceOn = project.meta.look?.voice !== false;
   const spec = ANIM_MODELS[model];
   const est = (list: typeof cuts) => {
     const secs = list.reduce((n, c) => n + Math.max(spec.min, Math.ceil(c.end - c.start)), 0);
     return Math.round((secs * spec.usdPerSec + (list.length + 1) * 0.0336) * 1450);
   };
   const sel = cuts.find((c) => c.index === selectedCut);
-  const run = (which: string, label: string) => void start(["anim", project.dir, which, model, note.trim(), ...(replan ? ["--replan"] : [])], label);
+  const run = (which: string, label: string) => void runAndRerender(start, project, ["anim", project.dir, which, model, note.trim(), ...(replan ? ["--replan"] : [])], label);
   return (
     <Section
       title="AI 3D 애니메이션"
@@ -503,7 +515,8 @@ function Anim3D({ project, selectedCut }: { project: Project; selectedCut: numbe
           </button>
         ))}
       </div>
-      <input className="search" value={note} onChange={(e) => setNote(e.target.value)} placeholder="원하는 캐릭터·느낌(선택) · 예: 표정 있는 귀여운 채소들이 밭에서 뛰노는 느낌" />
+      <input className="search" value={note} onChange={(e) => setNote(e.target.value)} placeholder="원하는 캐릭터·느낌(선택) · 예: 우유병 대신 첨부한 우리 제품을 3D로" />
+      <RefDrop project={project} />
       <label className="check-row">
         <input type="checkbox" checked={replan} onChange={(e) => setReplan(e.target.checked)} /> 캐릭터·장면 계획부터 새로 짜기(처음이거나 느낌을 바꿀 때)
       </label>
@@ -515,7 +528,47 @@ function Anim3D({ project, selectedCut }: { project: Project; selectedCut: numbe
           {sel ? `컷 ${sel.index}만 3D로 (약 ${est([sel]).toLocaleString()}원)` : "고른 컷만 3D로"}
         </button>
       </div>
-      <p className="muted small">금액은 대략값이에요(처음엔 계획 만들기 약 30~80원 추가). 다시 만들면 그만큼 더 들어요. AI가 만든 영상은 플랫폼에 올릴 때 'AI 생성 콘텐츠'로 표시해 주세요.</p>
+      {aiPicks.length ? (
+        <div className="anim-done">
+          <div className="anim-done-head">
+            <b>만든 3D 컷 {aiPicks.length}개</b>
+            {project.animPlan?.summary ? <small>{project.animPlan.summary}</small> : null}
+          </div>
+          <div className="anim-clips">
+            {aiPicks.map((p) => (
+              <figure key={p.cut} className="anim-clip" title={`컷 ${p.cut} · 마우스를 올리면 재생`}>
+                <video
+                  src={media(project.dir, p.file)}
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  onMouseEnter={(e) => void e.currentTarget.play()}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.pause();
+                    e.currentTarget.currentTime = 0;
+                  }}
+                />
+                <figcaption>컷 {p.cut}</figcaption>
+              </figure>
+            ))}
+          </div>
+          <div className="anim-next">
+            <span>다음 할 일:</span>
+            {voiceOn && !project.narration ? (
+              <button className="btn sm primary" disabled={busy || !project.meta.voice} onClick={() => void start(["narrate", project.dir], "나레이션 만들기")}>
+                ① 나레이션 만들기
+              </button>
+            ) : (
+              <span className="chip ok">{voiceOn ? "나레이션 있음" : "목소리 없이(자막+음악)"}</span>
+            )}
+            <button className="btn sm primary" disabled={busy || (voiceOn && !project.narration)} onClick={() => void start(["render", project.dir], "영상 렌더")}>
+              {voiceOn && !project.narration ? "② 렌더" : "렌더해서 완성 영상 보기"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <p className="muted small">이미 완성 영상이 있으면 만든 뒤 자동으로 다시 렌더해 미리보기에 바로 반영돼요. 금액은 대략값이에요(처음엔 계획 만들기 약 30~80원 추가). 다시 만들면 그만큼 더 들어요. AI가 만든 영상은 플랫폼에 올릴 때 'AI 생성 콘텐츠'로 표시해 주세요.</p>
     </Section>
   );
 }
