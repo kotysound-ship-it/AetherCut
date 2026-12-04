@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { media, sec, type Project, type ProjectSummary } from "./types";
 import { Timeline } from "./Timeline";
-import { StepView } from "./StepView";
+import { StepView, blockerOf } from "./StepView";
 import { SettingsModal } from "./Settings";
 import { Assistant } from "./Assistant";
+import { UpdateChip } from "./Update";
 import { EngineProvider, RunPanel, useEngine } from "./engine";
 
 const STEP_HINT: Record<string, string> = {
@@ -65,6 +66,7 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
   const engine = useEngine();
   const [newOpen, setNewOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  const [renameText, setRenameText] = useState<string | null>(null); // 개선 #8: 프로젝트 이름 고치기
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [dir, setDir] = useState<string | null>(null);
   const [project, setProject] = useState<Project | null>(null);
@@ -74,6 +76,7 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
   const [limit, setLimit] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [assistOpen, setAssistOpen] = useState(false);
+  const [scriptShown, setScriptShown] = useState(0); // 스크립트 화면에서 보고 있는 버전(0부터)
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -153,6 +156,26 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
   const doneCount = steps.filter((s) => s.status !== "todo").length;
   const showTimeline = step >= 3 && Boolean(project?.props);
 
+  // 개선 #5: [승인하고 다음 단계]가 필요한 선택 없이 넘어가 뒤에서 막히지 않게
+  //  - 스크립트: 버전을 안 골랐으면 지금 보고 있는 버전으로 정하고 넘어간다
+  //  - 레퍼런스: 템플릿 없이 누르면 '건너뛰기'로 기록하고 넘어간다
+  //  - 그 밖에 아직 안 끝난 단계: 넘어가기는 되지만, 다음 단계에 필요한 것이 빠졌으면 무엇을 먼저 할지 알려 준다
+  const nextKey = steps[step + 1]?.key;
+  const nextBlocker = project && nextKey ? blockerOf(nextKey, project) : null;
+  const scriptAutoPick = current?.key === "script" && Boolean(project?.script) && !project?.script?.selected;
+  const nextLabel = scriptAutoPick ? `${scriptShown + 1}안으로 정하고 다음 단계` : current?.key === "reference" && current.status === "todo" ? "레퍼런스 없이 다음 단계" : "승인하고 다음 단계";
+  const nextWarn = scriptAutoPick ? null : current?.status === "todo" && nextBlocker ? `아직 이 단계를 끝내지 않았어요. ${nextBlocker}` : null;
+  const approveAndNext = async () => {
+    if (!project || !current) return;
+    if (scriptAutoPick) {
+      const n = scriptShown + 1;
+      if (!(await engine.start(["pick", project.dir, String(n)], `${n}안으로 정하기`))) return;
+    } else if (current.key === "reference" && current.status === "todo") {
+      if (!(await engine.start(["skip-step", project.dir, "reference"], "레퍼런스 건너뛰기"))) return;
+    }
+    setStep((s) => Math.min(s + 1, steps.length - 1));
+  };
+
   return (
     <div className={`app ${showTimeline ? "" : "no-tl"}`}>
       <header className="top">
@@ -171,12 +194,24 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
             ))}
           </select>
         </label>
+        <button
+          className="btn icon"
+          title="프로젝트 이름 고치기"
+          aria-label="프로젝트 이름 고치기"
+          disabled={!project || engine.busy}
+          onClick={() => setRenameText(project?.meta.name ?? "")}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden>
+            <path d="M10.5 3.2l2.3 2.3M3 13l.6-2.9 7.6-7.6 2.3 2.3-7.6 7.6z" />
+          </svg>
+        </button>
         <button className="btn icon" title="새 프로젝트" aria-label="새 프로젝트" disabled={engine.busy} onClick={() => setNewOpen(true)}>
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M8 3v10M3 8h10" />
           </svg>
         </button>
         <div className="top-right">
+          <UpdateChip onOpen={() => setSettingsOpen(true)} />
           <span className={`spend ${limit && spend / limit > 0.8 ? "near" : ""}`} title="이번 달 Claude API 사용 금액(실제 기록) · 한도는 설정에서">
             <span className="dot" />
             이번 달 AI <b>{spend.toLocaleString()}원</b>
@@ -261,15 +296,15 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
               <p>{STEP_HINT[current.key]}</p>
             </div>
             <div className="work-body">
-              <StepView stepKey={current.key} project={project} selectedCut={selectedCut} onSelectCut={selectCut} />
+              <StepView stepKey={current.key} project={project} selectedCut={selectedCut} onSelectCut={selectCut} onScriptShown={setScriptShown} />
             </div>
             <RunPanel />
             <div className="work-foot">
-              <span className="foot-note">
-                {engine.busy ? "작업이 끝날 때까지 다른 실행 버튼은 잠깁니다" : current.status === "done" ? "이 단계는 끝났습니다" : "위에서 이 단계를 진행한 뒤 다음으로 넘어가세요"}
+              <span className={`foot-note ${nextWarn ? "warn" : ""}`}>
+                {engine.busy ? "작업이 끝날 때까지 다른 실행 버튼은 잠깁니다" : nextWarn ?? (current.status === "done" ? "이 단계는 끝났습니다" : "위에서 이 단계를 진행한 뒤 다음으로 넘어가세요")}
               </span>
-              <button className="btn primary" onClick={() => setStep(Math.min(step + 1, steps.length - 1))} disabled={step === steps.length - 1}>
-                승인하고 다음 단계
+              <button className="btn primary" onClick={() => void approveAndNext()} disabled={step === steps.length - 1 || engine.busy}>
+                {nextLabel}
                 <svg viewBox="0 0 16 16" aria-hidden>
                   <path d="M3 8h9.5M8.5 4l4 4-4 4" />
                 </svg>
@@ -346,6 +381,34 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
             window.aether.getSettings().then((st) => setLimit(st.monthLimitKrw ?? null));
           }}
         />
+      ) : null}
+
+      {renameText !== null && project ? (
+        <div className="modal-bg" onClick={() => setRenameText(null)}>
+          <form
+            className="modal"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const next = renameText.trim();
+              setRenameText(null);
+              if (next && next !== project.meta.name) void engine.start(["rename", project.dir, next], `이름 바꾸기 · ${next}`);
+            }}
+          >
+            <span className="eyebrow">프로젝트 이름</span>
+            <h2>이름 고치기</h2>
+            <p className="modal-note">화면에 보이는 이름만 바뀌어요. 만든 영상·파일은 그대로입니다.</p>
+            <input className="search" autoFocus maxLength={60} value={renameText} onChange={(e) => setRenameText(e.target.value)} />
+            <div className="modal-foot">
+              <button type="button" className="btn" onClick={() => setRenameText(null)}>
+                취소
+              </button>
+              <button className="btn primary" disabled={!renameText.trim() || renameText.trim() === project.meta.name}>
+                바꾸기
+              </button>
+            </div>
+          </form>
+        </div>
       ) : null}
 
       {newOpen ? (

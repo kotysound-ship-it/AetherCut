@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("aether", {
   listProjects: () => ipcRenderer.invoke("projects:list"),
   loadProject: (dir) => ipcRenderer.invoke("project:load", dir),
   monthSpend: () => ipcRenderer.invoke("usage:month"),
+  projectSpend: () => ipcRenderer.invoke("usage:projects"),
   audioPeaks: (dir, rel) => ipcRenderer.invoke("audio:peaks", dir, rel),
   saveTimeline: (dir, data) => ipcRenderer.invoke("timeline:save", dir, data),
   // 4-4 내 프롬프트
@@ -21,6 +22,15 @@ contextBridge.exposeInMainWorld("aether", {
   workspaceInfo: () => ipcRenderer.invoke("workspace:info"),
   openLicenses: (which) => ipcRenderer.invoke("licenses:open", which),
   appVersion: () => ipcRenderer.invoke("app:version"),
+  updateState: () => ipcRenderer.invoke("update:state"),
+  checkUpdate: () => ipcRenderer.invoke("update:check"),
+  downloadUpdate: () => ipcRenderer.invoke("update:download"),
+  applyUpdate: () => ipcRenderer.invoke("update:apply"),
+  onUpdate: (fn) => {
+    const h = (_e, st) => fn(st);
+    ipcRenderer.on("update:state", h);
+    return () => ipcRenderer.removeListener("update:state", h);
+  },
   openWorkspace: () => ipcRenderer.invoke("workspace:open"),
   chooseWorkspace: () => ipcRenderer.invoke("workspace:choose"),
   resetWorkspace: () => ipcRenderer.invoke("workspace:reset"),

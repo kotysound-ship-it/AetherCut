@@ -7,13 +7,14 @@ import { execFile, spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { KEYS, engineEnv, importFromEnv, keyStatus, removeKey, setKey } from "./keys.mjs";
+import { applyUpdate, checkForUpdate, downloadUpdate, initUpdater, updateState } from "./updater.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // 5-2: 설치한 앱(.app)에서는 엔진·FFmpeg가 앱 안(Resources)에 있고, 작업물·설정은 앱 밖
 //      ~/Library/Application Support/AetherCut 에 둔다(앱 안에는 절대 쓰지 않는다).
 //      개발 중(npm start)에는 지금처럼 저장소 폴더를 쓴다.
 const PACKAGED = app.isPackaged;
-if (PACKAGED) app.setPath("userData", path.join(app.getPath("appData"), "AetherCut"));
+if (PACKAGED) app.setPath("userData", process.env.AETHERCUT_USER_DATA || path.join(app.getPath("appData"), "AetherCut")); // 시험용으로 다른 데이터 폴더를 줄 수 있다
 const ROOT = PACKAGED ? process.resourcesPath : path.resolve(HERE, "..", ".."); // 개발: AetherCut 폴더
 // 작업 폴더: 설정 창에서 바꾼 곳(location.json)이 있으면 그곳, 없으면 기본 위치
 const LOCATION = path.join(app.getPath("userData"), "location.json");
@@ -233,6 +234,57 @@ function audioPeaks(dir, rel) {
   });
 }
 
+// 개선 #7: 영상(프로젝트)별 Claude AI 사용 금액(usage.jsonl). 소재 조사(research:검색어)는 그 검색어로 만든 프로젝트에 붙인다.
+const STAGE_LABEL = {
+  "01_research": "소재 조사", "02_script": "스크립트", "03_storyboard": "스토리보드", "04_broll_check": "배경 영상 확인",
+  "04_footage_place": "내 영상 배치", "02_footage_make": "촬영본으로 짜기", "06_upload": "업로드 글", assist: "AI 도우미",
+  rea_ai: "레퍼런스 분석", template_make: "템플릿 만들기", music_query: "음악 검색어",
+};
+function projectSpend() {
+  const text = readText(USAGE) ?? "";
+  const ym = new Date().toISOString().slice(0, 7);
+  const norm = (x) => String(x ?? "").normalize("NFC").replace(/[\s-]+/g, "").toLowerCase();
+  const projects = listProjects();
+  const byKeyword = new Map();
+  for (const p of projects) {
+    const kw = readJson(path.join(PROJECTS, p.dir, "project.json"))?.research?.keyword;
+    if (kw && !byKeyword.has(norm(kw))) byKeyword.set(norm(kw), p);
+  }
+  const rows = new Map();
+  for (const line of text.split("\n")) {
+    let r;
+    try {
+      r = line ? JSON.parse(line) : null;
+    } catch {
+      r = null;
+    }
+    if (!r) continue;
+    const key = String(r.project ?? "");
+    let id = key;
+    let name = key;
+    const proj = projects.find((p) => p.dir.normalize("NFC") === key.normalize("NFC"));
+    if (proj) name = proj.name;
+    else if (key.startsWith("research:")) {
+      const hit = byKeyword.get(norm(key.slice(9)));
+      if (hit) [id, name] = [hit.dir, hit.name];
+      else name = `소재 조사 · ${key.slice(9).replace(/-/g, " ")}`;
+    } else if (key.startsWith("reference:")) name = `레퍼런스 · ${key.slice(10).replace(/-/g, " ")}`;
+    else name = key.replace(/^\d{4}-\d{2}-\d{2}_/, "").replace(/-/g, " ") + " (지운 프로젝트)";
+    const row = rows.get(id) ?? { id, name, isProject: Boolean(proj) || projects.some((p) => p.dir === id), total: 0, month: 0, calls: 0, stages: {}, last: "" };
+    const krw = (Number(r.usd) || 0) * KRW_PER_USD;
+    row.total += krw;
+    if (String(r.at).startsWith(ym)) row.month += krw;
+    row.calls += 1;
+    const st = STAGE_LABEL[r.stage] ?? r.stage;
+    row.stages[st] = (row.stages[st] ?? 0) + krw;
+    if (String(r.at) > row.last) row.last = String(r.at);
+    rows.set(id, row);
+  }
+  return [...rows.values()]
+    .map((r) => ({ ...r, total: Math.round(r.total), month: Math.round(r.month), stages: Object.fromEntries(Object.entries(r.stages).map(([k, v]) => [k, Math.round(v)]).sort((a, b) => b[1] - a[1])) }))
+    .sort((a, b) => b.last.localeCompare(a.last));
+}
+
 function monthSpendKrw() {
   const text = readText(USAGE);
   if (!text) return 0;
@@ -258,7 +310,7 @@ const ALLOWED = new Set([
   "music", "music-pick", "music-make", "use-template", "templates", "render", "upload", "voice-on", "voice-off",
   "footage", "footage-place", "footage-remove", "footage-make",
   "assist", "line-edit", "look",
-  "sound", "script-save", "skip-step", "rea", "template-make",
+  "sound", "script-save", "skip-step", "rea", "template-make", "rename",
 ]);
 let job = null; // { id, child, sender, recent: string[] }
 
@@ -378,6 +430,7 @@ app.whenReady().then(() => {
   ipcMain.handle("projects:list", () => listProjects());
   ipcMain.handle("project:load", (_e, dir) => loadProject(String(dir)));
   ipcMain.handle("usage:month", () => monthSpendKrw());
+  ipcMain.handle("usage:projects", () => projectSpend());
   ipcMain.handle("prompts:get", () => readJson(PROMPTS) ?? []);
   ipcMain.handle("prompts:save", (_e, list) => savePrompts(list));
   ipcMain.handle("settings:get", () => readSettings());
@@ -402,6 +455,17 @@ app.whenReady().then(() => {
     return shell.openPath(file);
   });
   ipcMain.handle("app:version", () => app.getVersion());
+  // 자동 업데이트(updater.mjs)
+  initUpdater((st) => BrowserWindow.getAllWindows().forEach((w) => !w.isDestroyed() && w.webContents.send("update:state", st)));
+  ipcMain.handle("update:state", () => updateState());
+  ipcMain.handle("update:check", () => checkForUpdate());
+  ipcMain.handle("update:download", () => downloadUpdate());
+  ipcMain.handle("update:apply", () => {
+    if (job) throw new Error("작업이 끝난 뒤에 업데이트해 주세요.");
+    applyUpdate();
+  });
+  setTimeout(() => void checkForUpdate(), 8000);
+  setInterval(() => void checkForUpdate(), 6 * 60 * 60 * 1000);
   ipcMain.handle("workspace:info", () => ({ path: WORKSPACE, isDefault: !CUSTOM_WORKSPACE }));
   ipcMain.handle("workspace:open", () => {
     fs.mkdirSync(WORKSPACE, { recursive: true });

@@ -2,13 +2,28 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AskRow, useEngine } from "./engine";
 import { media, sec, type GoogleVoice, type Project, type ResearchCandidate, type ScriptLine, type TemplateInfo, type TypecastVoice } from "./types";
 
-type Props = { stepKey: string; project: Project; selectedCut: number | null; onSelectCut: (index: number) => void };
+type Props = { stepKey: string; project: Project; selectedCut: number | null; onSelectCut: (index: number) => void; onScriptShown?: (i: number) => void };
 
 /** 단계별 작업 화면. 4-2: 각 단계에서 엔진을 직접 실행(유료 단계는 승인 창을 거친다). */
-export function StepView({ stepKey, project, selectedCut, onSelectCut }: Props) {
+/** 개선 #5: 단계마다 먼저 끝나 있어야 하는 것. 비어 있으면 진행 가능 */
+export function blockerOf(stepKey: string, p: Project): string | null {
+  const scriptPicked = Boolean(p.script?.selected);
+  const voiceOn = p.meta.look?.voice !== false;
+  if (stepKey === "storyboard" && !scriptPicked) return "먼저 「스크립트」 단계에서 쓸 버전을 골라 주세요.";
+  if (stepKey === "source" && !p.storyboard) return "먼저 「스토리보드」를 만들어 주세요. 컷이 있어야 배경 영상을 찾을 수 있어요.";
+  if (stepKey === "edit") {
+    if (!p.storyboard) return "먼저 「스토리보드」를 만들어 주세요.";
+    if (!p.broll?.length) return "먼저 「소스·음성」 단계에서 [빠진 컷 영상 찾기]로 배경 영상을 모아 주세요.";
+    if (voiceOn && !p.narration) return "AI 나레이션이 켜져 있어요. 「소스·음성」에서 [나레이션 만들기]를 하거나, '넣을 소리'에서 AI 나레이션을 꺼 주세요.";
+  }
+  if (stepKey === "upload" && !scriptPicked) return "먼저 「스크립트」 단계에서 쓸 버전을 골라 주세요.";
+  return null;
+}
+
+export function StepView({ stepKey, project, selectedCut, onSelectCut, onScriptShown }: Props) {
   if (stepKey === "research") return <ResearchView project={project} />;
   if (stepKey === "reference") return <ReferenceView project={project} />;
-  if (stepKey === "script") return <ScriptView project={project} />;
+  if (stepKey === "script") return <ScriptView project={project} onShown={onScriptShown} />;
   if (stepKey === "storyboard") return <Storyboard project={project} selectedCut={selectedCut} onSelectCut={onSelectCut} />;
   if (stepKey === "source") return <SourceView project={project} selectedCut={selectedCut} />;
   if (stepKey === "edit") return <EditView project={project} />;
@@ -189,11 +204,12 @@ function ReferenceView({ project }: { project: Project }) {
 }
 
 // ③ 스크립트
-function ScriptView({ project }: { project: Project }) {
+function ScriptView({ project, onShown }: { project: Project; onShown?: (i: number) => void }) {
   const { start, busy } = useEngine();
   const s = project.script;
   const [shown, setShown] = useState(s ? s.selected - 1 : 0);
   useEffect(() => setShown(s?.selected ? s.selected - 1 : 0), [s]);
+  useEffect(() => onShown?.(shown), [shown, onShown]);
   const v = s?.versions[shown];
   return (
     <>
@@ -288,7 +304,7 @@ function ScriptEditor({ project, version, lines }: { project: Project; version: 
 }
 
 // ④ 스토리보드
-function Storyboard({ project, selectedCut, onSelectCut }: Omit<Props, "stepKey">) {
+function Storyboard({ project, selectedCut, onSelectCut }: Omit<Props, "stepKey" | "onScriptShown">) {
   const { start } = useEngine();
   const board = project.storyboard;
   const picks = new Map((project.broll ?? []).map((p) => [p.cut, p]));
@@ -373,6 +389,7 @@ function SourceView({ project, selectedCut }: { project: Project; selectedCut: n
   const bad = n?.lines.filter((l) => l.commercial !== true).length ?? 0;
   return (
     <>
+      {blockerOf("source", project) ? <div className="notice warn">{blockerOf("source", project)}</div> : null}
       <SoundMix project={project} />
 
       <MineSection project={project} />
@@ -636,8 +653,17 @@ function MusicPicker({ project }: { project: Project }) {
     setPlaying(no);
   };
   return (
-    <Section title="배경음악" note={`지금: ${project.meta.bgm?.title ?? "없음"} · Freesound의 CC0(완전 무료·출처 표기 불필요) 음악만 찾습니다.`} right={<Free />}>
-      <AskRow placeholder="분위기 검색어 (선택, 영어가 결과 많음) · 예: piano calm" button="음악 찾기" onRun={(q) => void start(["music", project.dir, ...(q ? [q] : [])], "배경음악 찾기")} />
+    <Section
+      title="배경음악"
+      note={`지금: ${project.meta.bgm?.title ?? "없음"} · Freesound의 CC0(완전 무료·출처 표기 불필요) 음악만 찾습니다. 비워 두면 영상 스타일에 맞게, 말로 적으면(예: 스크립트에 맞게 밝은 느낌) AI가 검색어로 바꿔 찾아요(약 10원, 승인 후).`}
+      right={<Free />}
+    >
+      <AskRow placeholder="비워 두거나 원하는 분위기를 말로 · 예: 스크립트에 맞게 귀엽고 밝은 느낌 / calm piano" button="음악 찾기" onRun={(q) => void start(["music", project.dir, ...(q ? [q] : [])], "배경음악 찾기")} />
+      {project.music && !project.music.list.length ? (
+        <div className="notice warn">
+          "{project.music.query}"(으)로는 찾은 음악이 없어요. 분위기를 짧게 적어 다시 찾아 보세요. 예: 잔잔한 피아노, 밝은 우쿨렐레, cute playful
+        </div>
+      ) : null}
       {project.music?.list.length ? (
         <div className="voice-list">
           {project.music.list.map((m) => (
@@ -672,7 +698,8 @@ function EditView({ project }: { project: Project }) {
   return (
     <>
       <Section title={project.final ? "다시 렌더하기" : "영상 만들기(렌더)"} note="배경 영상·자막·목소리·음악을 합쳐 1080×1920 영상을 만듭니다. 1~3분 걸려요." right={<Free />}>
-        <button className="btn primary" disabled={busy || !project.storyboard} onClick={() => void start(["render", project.dir], "영상 렌더")}>
+        {blockerOf("edit", project) ? <div className="notice warn">{blockerOf("edit", project)}</div> : null}
+        <button className="btn primary" disabled={busy || Boolean(blockerOf("edit", project))} onClick={() => void start(["render", project.dir], "영상 렌더")}>
           {project.final ? "다시 렌더" : "렌더 시작"}
         </button>
       </Section>
@@ -706,7 +733,9 @@ function UploadView({ project }: { project: Project }) {
   return (
     <>
       <Section title={project.upload ? "업로드 글 다시 만들기" : "업로드 글 만들기"} note="제목 3개·설명·해시태그·썸네일 문구를 만들고, 올리기 전 확인 사항을 검사합니다." right={<Paid />}>
+        {blockerOf("upload", project) ? <div className="notice warn">{blockerOf("upload", project)}</div> : null}
         <AskRow
+          disabled={Boolean(blockerOf("upload", project))}
           placeholder="추가 요청 (선택) · 예: 제목에 숫자 넣기"
           button={project.upload ? "다시 만들기" : "만들기"}
           primary={!project.upload}

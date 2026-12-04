@@ -9,7 +9,7 @@ import { createProject, findProject } from "./project.js";
 import { renderFinal, renderTestVideo } from "./render.js";
 import { chooseCandidate, runResearch } from "./research.js";
 import { analyzeReference } from "./rea.js";
-import { STYLE_QUERY, composeMusic, installBgm, listenMusic, pickMusic, searchMusic } from "./music.js";
+import { STYLE_QUERY, musicQueries, composeMusic, installBgm, listenMusic, pickMusic, searchMusic } from "./music.js";
 import { generateScript, measure, pickVersion } from "./script.js";
 import { generateStoryboard } from "./storyboard.js";
 import { BUILTIN_IDS, describeTemplate, listTemplates, loadTemplate, parseTemplate, projectTemplate, saveTemplate, templateFile } from "./template.js";
@@ -117,6 +117,20 @@ async function main() {
       fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
       const label = { voice: "AI 나레이션", bgm: "배경음악", original: "촬영본 원본 소리" }[kind as "voice"];
       console.log(`✅ ${label}을(를) ${on ? "넣습니다" : "뺍니다"}. 다시 렌더하면 영상에 반영됩니다.`);
+      return;
+    }
+    case "rename": {
+      // 개선 #8: 프로젝트 이름(화면에 보이는 이름) 바꾸기. 폴더 이름은 그대로 둔다(파일 경로가 바뀌지 않게).
+      const [name, ...words] = rest;
+      const next = words.join(" ").replace(/\s+/g, " ").trim();
+      if (!name || !next) throw new Error("새 이름을 적어 주세요.");
+      if (next.length > 60) throw new Error("이름은 60자 이내로 적어 주세요.");
+      const file = path.join(findProject(name), "project.json");
+      const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+      const before = meta.name;
+      meta.name = next;
+      fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
+      console.log(`✅ 프로젝트 이름을 바꿨습니다: ${before} → ${next}`);
       return;
     }
     case "skip-step": {
@@ -354,11 +368,19 @@ async function main() {
       const dir = findProject(name);
       const pmeta = JSON.parse(fs.readFileSync(path.join(dir, "project.json"), "utf8"));
       const preset: string = pmeta.look?.preset ?? "vlog";
-      const query = (q ?? "").trim() || projectTemplate(pmeta)?.audio.bgm.style || STYLE_QUERY[preset] || "acoustic";
-      console.log(`🔎 Freesound에서 CC0(완전 무료) 음악 검색: "${query}" (무료)`);
-      const list = await searchMusic(dir, query);
+      const fallback = projectTemplate(pmeta)?.audio.bgm.style || STYLE_QUERY[preset] || "acoustic";
+      const queries = await musicQueries(dir, q ?? "", fallback, autoYes);
+      if (!queries) return;
+      let list: Awaited<ReturnType<typeof searchMusic>> = [];
+      const tries = [...new Set(queries)];
+      for (const [i, query] of tries.entries()) {
+        console.log(`🔎 Freesound에서 CC0(완전 무료) 음악 검색: "${query}" (무료)`);
+        list = await searchMusic(dir, query);
+        if (list.length) break;
+        if (i < tries.length - 1) console.log("   이 검색어로는 찾은 음악이 없어 다음 검색어로 찾습니다.");
+      }
       if (!list.length) {
-        console.log("   찾은 음악이 없습니다. 다른 검색어로 해 보세요. 예: npm run music -- \"" + name + "\" \"piano calm\"");
+        console.log("   찾은 음악이 없습니다. 분위기를 짧게 적어 다시 찾아 주세요. 예: 잔잔한 피아노, 밝은 우쿨렐레, cute playful");
         return;
       }
       for (const c of list) console.log(`[${c.no}] ${c.name} · ${c.duration}초 · ${c.username} · ${c.tags.join(", ")}`);

@@ -2,7 +2,8 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { askYes } from "./claude.js";
+import { z } from "zod";
+import { askStructured, askYes } from "./claude.js";
 import { ENGINE_DIR } from "./paths.js";
 import { projectTemplate, voiceOn } from "./template.js";
 import { apiKey as elevenKey, quota } from "./voice.js";
@@ -165,6 +166,51 @@ export async function searchMusic(dir: string, query: string): Promise<MusicCand
   fs.mkdirSync(path.join(dir, "audio"), { recursive: true });
   fs.writeFileSync(candFile(dir), JSON.stringify({ query, need: Math.round(need), list }, null, 2) + "\n");
   return list;
+}
+
+/**
+ * 개선 #6: "스크립트에 맞는 걸로"처럼 말로 한 요청(한글·문장)은 그대로 검색하면 결과가 0개다.
+ * → Claude가 스크립트·스타일을 읽고 Freesound에서 잘 찾히는 짧은 영어 검색어 2~3개로 바꾼다(유료·소액, 승인 후).
+ * 짧은 영어 단어면 그대로 쓴다(무료).
+ */
+const MusicQueries = z.object({
+  queries: z.array(z.string()).describe("Freesound에서 잘 찾히는 짧은 영어 검색어 2~3개(각 1~3단어, 장르·악기·분위기). 예: cute ukulele, calm piano, happy acoustic"),
+  why: z.string().describe("이 검색어를 고른 이유, 한국어 한 문장"),
+});
+export function isPlainQuery(q: string) {
+  return !/[ㄱ-ㅎ가-힣]/.test(q) && q.trim().split(/\s+/).length <= 4;
+}
+export async function musicQueries(dir: string, request: string, fallback: string, autoYes: boolean): Promise<string[] | null> {
+  const req = request.trim();
+  if (!req) return [fallback];
+  if (isPlainQuery(req)) return [req, fallback];
+  const read = (rel: string) => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(dir, rel), "utf8"));
+    } catch {
+      return null;
+    }
+  };
+  const meta = read("project.json") ?? {};
+  const script = read("02_script.json");
+  const v = script ? script.versions[(script.selected ?? 1) - 1] : null;
+  const lines = v ? v.lines.map((l: { text: string }) => `- ${l.text}`).join("\n") : "(스크립트 없음)";
+  const r = await askStructured({
+    what: "배경음악 검색어 만들기",
+    system:
+      "당신은 숏폼 영상 음악 감독입니다. 사용자의 요청과 영상 스크립트를 보고, 무료 음악 사이트 Freesound(CC0 음악)에서 결과가 잘 나오는 짧은 영어 검색어를 만듭니다. 가사 있는 곡·유명 곡 이름·아티스트 이름은 쓰지 않습니다.",
+    userText: `영상 주제: ${meta.name ?? ""}\n화면 스타일: ${meta.look?.preset ?? "vlog"} (기본 검색어: ${fallback})\n스크립트:\n${lines}\n\n사용자 요청: ${req}`,
+    schema: MusicQueries,
+    outputLow: 80,
+    outputHigh: 250,
+    project: path.basename(dir),
+    stage: "music_query",
+    autoYes,
+    waitingMessage: "요청에 맞는 음악 검색어를 고르는 중…",
+  });
+  if (!r) return null;
+  console.log(`   검색어: ${r.queries.join(" / ")} — ${r.why}`);
+  return [...r.queries.map((q) => q.trim()).filter(Boolean), fallback];
 }
 
 export function loadCandidates(dir: string): { query: string; need: number; list: MusicCandidate[] } {

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import type { KeyInfo, Project, Settings as S } from "./types";
+import { Fragment, useEffect, useState } from "react";
+import type { KeyInfo, Project, ProjectSpend, Settings as S } from "./types";
+import { UpdateSection } from "./Update";
 
 const PRESETS: { id: "vlog" | "minimal" | "punchy"; name: string; hint: string }[] = [
   { id: "vlog", name: "브이로그", hint: "부드러운 자막·느린 확대" },
@@ -19,12 +20,15 @@ export function SettingsModal({ onClose, spend, project }: { onClose: () => void
   const [limitText, setLimitText] = useState("");
   const [ws, setWs] = useState<{ path: string; isDefault: boolean } | null>(null);
   const [version, setVersion] = useState("");
+  const [spends, setSpends] = useState<ProjectSpend[]>([]);
+  const [openRow, setOpenRow] = useState<string | null>(null);
 
   const loadKeys = () => window.aether.keyStatus().then(setKeys);
   useEffect(() => {
     void loadKeys();
     window.aether.workspaceInfo().then(setWs);
     window.aether.appVersion().then(setVersion);
+    window.aether.projectSpend().then(setSpends);
     window.aether.getSettings().then((s) => {
       setSettings(s);
       setLimitText(s.monthLimitKrw ? String(s.monthLimitKrw) : "");
@@ -66,6 +70,8 @@ export function SettingsModal({ onClose, spend, project }: { onClose: () => void
         </div>
         {msg ? <div className="set-msg">{msg}</div> : null}
 
+        <UpdateSection />
+
         <section className="set-sec">
           <h3>이번 달 AI 사용 한도</h3>
           <p className="set-note">Claude AI(스크립트·스토리보드·장면 확인) 비용 기준입니다. 한도를 넘을 것 같으면 엔진이 승인 창을 띄우지 않고 멈춥니다. 목소리 구독(타입캐스트 등)은 각 서비스 요금제를 따릅니다.</p>
@@ -88,6 +94,60 @@ export function SettingsModal({ onClose, spend, project }: { onClose: () => void
               {limitText ? "한도 저장" : "한도 없애기"}
             </button>
           </div>
+        </section>
+
+        <section className="set-sec">
+          <h3>영상별 AI 사용 금액</h3>
+          <p className="set-note">프로젝트마다 Claude AI에 쓴 금액입니다(실제 사용 기록, 원화는 대략값). 소재 조사는 그 소재로 만든 프로젝트에 합쳐 보여 줍니다. 목소리·음악 서비스는 각 요금제 크레딧이라 여기에 들어가지 않아요. 줄을 누르면 단계별로 보여 줘요.</p>
+          {spends.length ? (
+            <table className="spend-table">
+              <thead>
+                <tr>
+                  <th>영상(프로젝트)</th>
+                  <th>이번 달</th>
+                  <th>전체</th>
+                  <th>AI 호출</th>
+                </tr>
+              </thead>
+              <tbody>
+                {spends.map((r) => (
+                  <Fragment key={r.id}>
+                    <tr className={`${r.isProject ? "" : "dim"} ${openRow === r.id ? "open" : ""}`} onClick={() => setOpenRow(openRow === r.id ? null : r.id)}>
+                      <td>{r.name}</td>
+                      <td>{r.month.toLocaleString()}원</td>
+                      <td>
+                        <b>{r.total.toLocaleString()}원</b>
+                      </td>
+                      <td>{r.calls}번</td>
+                    </tr>
+                    {openRow === r.id ? (
+                      <tr className="detail">
+                        <td colSpan={4}>
+                          {Object.entries(r.stages).map(([k, v]) => (
+                            <span key={k} className="stage-chip">
+                              {k} <b>{v.toLocaleString()}원</b>
+                            </span>
+                          ))}
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>합계</td>
+                  <td>{spends.reduce((n, r) => n + r.month, 0).toLocaleString()}원</td>
+                  <td>
+                    <b>{spends.reduce((n, r) => n + r.total, 0).toLocaleString()}원</b>
+                  </td>
+                  <td>{spends.reduce((n, r) => n + r.calls, 0)}번</td>
+                </tr>
+              </tfoot>
+            </table>
+          ) : (
+            <p className="set-note dim">아직 AI를 쓴 기록이 없어요.</p>
+          )}
         </section>
 
         <section className="set-sec">

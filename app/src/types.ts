@@ -80,6 +80,15 @@ export type KeyInfo = { name: string; label: string; use: string; url?: string; 
 export type AssistAction = { kind: string; arg: string; line: number; text: string; highlight: string; why: string };
 export type AssistTurn = { at: string; role: "user" | "assistant"; text: string; actions?: AssistAction[] };
 export type PromptPreset = { label: string; text: string };
+export type UpdateState = {
+  status: "idle" | "dev" | "checking" | "none" | "available" | "downloading" | "preparing" | "ready" | "error";
+  current: string;
+  latest: { version: string; notes?: string[]; date?: string; size?: number } | null;
+  progress: number;
+  error: string | null;
+  checkedAt: number | null;
+};
+export type ProjectSpend = { id: string; name: string; isProject: boolean; total: number; month: number; calls: number; stages: Record<string, number>; last: string };
 export type EngineMsg = { id: number; line?: string; stream?: "out" | "err"; lines?: string[]; code?: number };
 
 declare global {
@@ -88,6 +97,7 @@ declare global {
       listProjects(): Promise<ProjectSummary[]>;
       loadProject(dir: string): Promise<Project>;
       monthSpend(): Promise<number>;
+      projectSpend(): Promise<ProjectSpend[]>;
       audioPeaks(dir: string, rel: string): Promise<{ rate: number; peaks: number[] }>;
       saveTimeline(dir: string, data: TimelineEdit | null): Promise<boolean>;
       getPrompts(): Promise<PromptPreset[]>;
@@ -102,6 +112,11 @@ declare global {
       workspaceInfo(): Promise<{ path: string; isDefault: boolean }>;
       openLicenses(which: "notice" | "folder"): Promise<string>;
       appVersion(): Promise<string>;
+      updateState(): Promise<UpdateState>;
+      checkUpdate(): Promise<UpdateState>;
+      downloadUpdate(): Promise<UpdateState>;
+      applyUpdate(): Promise<void>;
+      onUpdate(fn: (s: UpdateState) => void): () => void;
       openWorkspace(): Promise<string>;
       chooseWorkspace(): Promise<boolean>;
       resetWorkspace(): Promise<void>;
