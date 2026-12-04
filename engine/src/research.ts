@@ -27,7 +27,7 @@ function apiKey(): string {
   return key;
 }
 
-async function yt<T>(endpoint: string, params: Record<string, string>): Promise<T> {
+export async function yt<T>(endpoint: string, params: Record<string, string>): Promise<T> {
   // 키는 주소(URL)가 아니라 요청 머리글(header)로 보낸다 → 기록에 남지 않게.
   const res = await fetch(`${API}/${endpoint}?${new URLSearchParams(params)}`, {
     headers: { "X-goog-api-key": apiKey() },

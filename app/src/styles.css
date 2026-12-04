@@ -660,3 +660,4 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .spend-table tfoot td { border-bottom: 0; color: var(--text-1); font-weight: 600; }
 .stage-chip { display: inline-flex; gap: 6px; margin: 0 6px 6px 0; padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); color: var(--text-3); font-size: 12px; }
 .stage-chip b { color: var(--text-1); font-weight: 600; }
+.link-form { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 8px; margin-bottom: 10px; }

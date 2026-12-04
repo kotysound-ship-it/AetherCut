@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PRESETS } from "../remotion/Short.js";
 import { assist, editLine, saveScriptLines } from "./assist.js";
+import { analyzeLink } from "./rea-link.js";
 import { collectBroll } from "./broll.js";
 import { WORKSPACE_DIR } from "./paths.js";
 import { createProject, findProject } from "./project.js";
@@ -471,6 +472,15 @@ async function main() {
       const outline = path.join(dir, "outline.md");
       console.log(process.env.AETHER_APP === "1" ? "\n   이어서 이 분석으로 템플릿을 만듭니다." : `\n   편집 아웃라인(컷 표)을 엽니다: ${outline}`);
       if (process.env.AETHER_APP !== "1") spawn("open", [outline], { stdio: "ignore", detached: true }).unref();
+      return;
+    }
+    case "rea-link": {
+      // 개선 #9: 레퍼런스를 링크로(영상은 내려받지 않음). rea-link "링크" ["레퍼런스 이름"] ["한 줄 설명"]
+      const [url, name, memo] = rest;
+      if (!url) throw new Error("레퍼런스 영상 링크를 적어 주세요.");
+      const r = await analyzeLink(url, name?.trim() || undefined, { memo, autoYes });
+      if (!r) return;
+      console.log(process.env.AETHER_APP === "1" ? "\n   이어서 이 분석으로 템플릿을 만듭니다." : `\n   편집 아웃라인: ${path.join(r.dir, "outline.md")}`);
       return;
     }
     case "templates": {

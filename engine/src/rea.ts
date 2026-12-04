@@ -316,7 +316,9 @@ function wordsInCut(c: Cut, words: SttWord[]) {
 export type Analysis = {
   name: string;
   createdAt: string;
-  sourceKind: "file";
+  sourceKind: "file" | "link";
+  /** 링크로 넣은 레퍼런스(내려받지 않음): 공식 정보 + AI 추정. 숫자는 측정값이 아니라 추정값 */
+  link?: { url: string; platform: "youtube" | "tiktok" | "instagram"; title: string; channel: string; description: string; views: number | null; memo: string };
   source: SourceInfo;
   cuts: Cut[];
   stats: ReturnType<typeof cutStats>;

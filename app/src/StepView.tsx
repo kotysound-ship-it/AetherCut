@@ -142,17 +142,49 @@ function ReferenceView({ project }: { project: Project }) {
     if (!(await start(["template-make", name], "레퍼런스로 템플릿 만들기"))) return;
     await reload();
   };
+  // 개선 #9: 링크로 넣기(영상은 내려받지 않음 — 공식 정보·썸네일로 AI가 형식을 추정)
+  const [link, setLink] = useState("");
+  const [memo, setMemo] = useState("");
+  const isInsta = /instagram\.com/i.test(link);
+  const analyzeLink = async () => {
+    const url = link.trim();
+    if (!url) return;
+    const name = `${project.meta.name} 레퍼런스`;
+    if (!(await start(["rea-link", url, name, memo.trim()], "레퍼런스 링크 분석"))) return;
+    if (!(await start(["template-make", name], "레퍼런스로 템플릿 만들기"))) return;
+    setLink("");
+    setMemo("");
+    await reload();
+  };
   const skipped = Boolean(project.meta.skipped?.reference);
   return (
     <>
     <Section
       title="레퍼런스 영상으로 템플릿 만들기"
-      note="따라 하고 싶은 숏폼 영상 파일을 고르면 컷 길이·말 빠르기·자막 위치를 재고, AI가 구성·스타일을 해석해 템플릿으로 만듭니다. 레퍼런스의 영상·말·자막 원문은 쓰지 않고 형식만 가져옵니다."
+      note="따라 하고 싶은 숏폼의 링크를 붙여 넣으면(YouTube·TikTok·Instagram) 공식 정보와 썸네일로 AI가 컷 속도·말투·자막·구성을 추정해 템플릿으로 만듭니다. 영상은 내려받지 않아요(플랫폼 약관). 영상 파일이 있으면 직접 재서 더 정확해요. 원문 문장·영상은 쓰지 않고 형식만 가져옵니다."
       right={<Paid />}
     >
+      <form
+        className="link-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!busy && link.trim() && (!isInsta || memo.trim())) void analyzeLink();
+        }}
+      >
+        <input className="search" value={link} onChange={(e) => setLink(e.target.value)} placeholder="레퍼런스 링크 · 예: https://youtube.com/shorts/…" />
+        <input
+          className="search"
+          value={memo}
+          onChange={(e) => setMemo(e.target.value)}
+          placeholder={isInsta ? "어떤 느낌인지 한 줄(인스타그램은 필수) · 예: 1초마다 컷, 아래 노란 자막" : "어떤 점을 따라 하고 싶은지 한 줄(선택)"}
+        />
+        <button className="btn primary" disabled={busy || !link.trim() || (isInsta && !memo.trim())}>
+          링크로 분석
+        </button>
+      </form>
       <div className="btn-row">
-        <button className="btn primary" disabled={busy} onClick={() => void analyze()}>
-          레퍼런스 영상 고르고 분석하기
+        <button className="btn" disabled={busy} onClick={() => void analyze()}>
+          영상 파일로 분석(더 정확)
         </button>
         {project.meta.template ? null : skipped ? (
           <button className="btn ghost sm" disabled={busy} onClick={() => void start(["skip-step", project.dir, "reference", "undo"], "레퍼런스 단계 되돌리기")}>

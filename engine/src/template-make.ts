@@ -196,6 +196,7 @@ function writingInput(a: Analysis, m: ReturnType<typeof measuredParts>): string 
 export function leakChecker(a: Analysis) {
   const sources: string[] = [];
   if (a.speech) sources.push(norm(a.speech.text));
+  if (a.link) sources.push(norm(a.link.title), norm(a.link.description)); // 링크 레퍼런스의 제목·설명 문장도 옮겨 쓰지 않게
   if (!("unsupported" in a.captions)) for (const c of a.captions.items) sources.push(norm(c.text));
   const all = sources.join("|");
   return (text: string): string | null => {

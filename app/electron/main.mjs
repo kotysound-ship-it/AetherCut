@@ -310,7 +310,7 @@ const ALLOWED = new Set([
   "music", "music-pick", "music-make", "use-template", "templates", "render", "upload", "voice-on", "voice-off",
   "footage", "footage-place", "footage-remove", "footage-make",
   "assist", "line-edit", "look",
-  "sound", "script-save", "skip-step", "rea", "template-make", "rename",
+  "sound", "script-save", "skip-step", "rea", "rea-link", "template-make", "rename",
 ]);
 let job = null; // { id, child, sender, recent: string[] }
 
