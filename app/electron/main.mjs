@@ -14,7 +14,11 @@ const PROJECTS = path.join(ROOT, "workspace", "projects");
 const USAGE = path.join(ROOT, "workspace", "usage.jsonl");
 const KRW_PER_USD = 1450; // engine/src/claude.ts 와 같은 값
 // 엔진이 쓰는 FFmpeg(Remotion 내장). 배포 전 LGPL 빌드로 교체 예정(5-1).
-const FF_DIR = path.join(ROOT, "engine", "node_modules", "@remotion", "compositor-darwin-arm64");
+// 5-1: 직접 빌드한 LGPL 판이 있으면 그것을 쓴다(engine/src/ffbin.ts 와 같은 규칙)
+const FF_LGPL = path.join(ROOT, "vendor", "ffmpeg-lgpl");
+const FF_DIR = fs.existsSync(path.join(FF_LGPL, "ffmpeg")) && fs.existsSync(path.join(FF_LGPL, "remotion"))
+  ? FF_LGPL
+  : path.join(ROOT, "engine", "node_modules", "@remotion", "compositor-darwin-arm64");
 const PEAKS_PER_SEC = 100;
 const ENGINE = path.join(ROOT, "engine");
 const WORKSPACE = path.join(ROOT, "workspace");

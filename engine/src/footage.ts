@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { ffDir } from "./ffbin.js";
 import { promisify } from "node:util";
 import { z } from "zod";
 import type { BrollPick } from "./broll.js";
@@ -18,7 +19,7 @@ const require = createRequire(import.meta.url);
 const VIDEO_EXT = new Set([".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"]);
 
 function ff(tool: "ffmpeg" | "ffprobe") {
-  const dir = path.dirname(require.resolve("@remotion/compositor-darwin-arm64/package.json"));
+  const dir = ffDir();
   return { bin: path.join(dir, tool), env: { ...process.env, DYLD_LIBRARY_PATH: dir } };
 }
 

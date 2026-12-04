@@ -178,3 +178,12 @@
 - **월 사용 한도**: `workspace/settings.json`의 `monthLimitKrw`. 이번 달 사용 + 이번 호출 "보통 비용 상한"이 한도를 넘으면 승인을 묻지 않고 멈춘다. 기록이 남는 Claude 비용만 센다(목소리·음악 서비스는 각 요금제 크레딧).
 - **새 프로젝트 기본값**: 화면 스타일·목소리 켬/끔·기본 목소리를 `project.json`에 넣는다. 영상 규격(1080×1920·30fps·H.264)은 고정.
 - **배포 때 확인**: .dmg로 서명한 앱은 앱 이름·서명이 달라 키체인 항목이 새로 생긴다 → 첫 실행 때 키를 다시 넣거나 옮기기 안내 필요(5-2).
+
+## 2026-12-04 — 5-1 FFmpeg LGPL 전환 방식
+- **빌드**: `scripts/build-ffmpeg-lgpl.sh` — ffmpeg.org의 FFmpeg 7.1 소스(Remotion 4.0.548이 쓰는 libavcodec 61과 같은 판)를 `--enable-gpl`·nonfree 없이, VideoToolbox·AudioToolbox만 켜서 빌드한다. 설정 파일에 GPL/NONFREE가 켜져 있으면 빌드를 멈춘다. 결과는 `vendor/ffmpeg-lgpl/`(git 제외)에 두고 Remotion 합성기(`remotion`, Remotion 라이선스)를 함께 넣는다.
+- **엔진 연결**: `engine/src/ffbin.ts`가 FFmpeg 위치를 한 곳에서 정한다(LGPL 판이 있으면 그것, 없으면 개발용 Remotion 내장판 + 경고). 렌더는 `binariesDirectory`로 같은 판을 쓴다.
+- **소리**: Remotion은 AAC를 `libfdk_aac`로만 만든다 → 그림(무음 mp4)과 소리(wav, `separateAudioTo`)를 따로 받고, `aac_at`(Apple) 또는 FFmpeg 기본 `aac`로 합친다. 배경음악 맞춤 사본은 MP3 대신 AAC(`bgm-norm.m4a`).
+- **확인(개발용 판으로)**: 렌더 로그에 그림은 `h264_videotoolbox`, 마지막 단계는 `-c:v copy`(다시 인코딩 없음), 소리는 `pcm_s16le` → AAC. `libfdk_aac`·`libx264`로 실제 인코딩하는 단계 없음.
+- **빌드 결과(2026-12-04)**: FFmpeg 7.1, 라이선스 표시 LGPL v2.1+, CONFIG_GPL/NONFREE/VERSION3 = 0. 인코더는 h264/hevc/prores_videotoolbox · aac · aac_at만(libx264·libfdk_aac·MP3 없음). 빌드 폴더는 띄어쓰기 없는 `~/Library/Caches/AetherCut/ffmpeg-build`(FFmpeg 빌드는 경로의 띄어쓰기를 못 다룸).
+- **렌더 확인(LGPL 판)**: 나레이션(엔진 테스트 35.7초) · 촬영본 원본 소리(내영상 시험 31.3초) · 배경음악(엔진 테스트 자막만 38.2초, 음악 맞춤 -17.8→-16 LUFS) 모두 정상, 렌더 약 31초.
+- **배포(5-2) 때**: `vendor/ffmpeg-lgpl/`을 앱에 넣고 앱이 `AETHERCUT_FFMPEG_DIR`로 넘긴다. LGPL 고지(5-4)에 FFmpeg 소스 받는 곳·빌드 설정(`BUILDCONF.txt`)·빌드 스크립트를 싣는다.

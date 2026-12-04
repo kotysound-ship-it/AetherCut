@@ -1,4 +1,6 @@
+import { execFile } from "node:child_process";
 import fs from "node:fs";
+import { promisify } from "node:util";
 import path from "node:path";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
@@ -8,6 +10,7 @@ import { readable, type Style } from "../remotion/styles.js";
 import type { TestCardProps } from "../remotion/TestCard.js";
 import type { BrollPick } from "./broll.js";
 import { getBrowserExecutable } from "./browser.js";
+import { aacEncoder, ffDir, ffmpeg, isLgpl } from "./ffbin.js";
 import { ENGINE_DIR } from "./paths.js";
 import { normalizeBgm, prepareBroll, type BrollJob } from "./prep.js";
 import type { SavedScript } from "./script.js";
@@ -32,22 +35,28 @@ async function renderComposition(
     publicDir: projectDir,
   });
   const browserExecutable = await getBrowserExecutable();
-  const composition = await selectComposition({ serveUrl, browserExecutable, id, inputProps, logLevel });
+  const composition = await selectComposition({ serveUrl, browserExecutable, binariesDirectory: ffDir(), id, inputProps, logLevel });
 
   fs.mkdirSync(path.dirname(out), { recursive: true });
   console.log(`   영상을 만드는 중… (${(composition.durationInFrames / composition.fps).toFixed(1)}초 분량)`);
+  if (!isLgpl()) console.log("   (개발용 FFmpeg 사용 중 — 배포 전에는 scripts/build-ffmpeg-lgpl.sh 로 LGPL 판을 만들어 주세요)");
+  // 5-1: Remotion은 AAC를 libfdk_aac로만 만들어서, 그림(무음 mp4)과 소리(wav)를 따로 받은 뒤 LGPL 인코더로 합친다.
+  const videoTmp = `${out}.video.mp4`;
+  const audioTmp = `${out}.audio.wav`;
+  for (const f of [videoTmp, audioTmp]) fs.rmSync(f, { force: true });
   let last = -1;
   await renderMedia({
     serveUrl,
     browserExecutable,
+    binariesDirectory: ffDir(),
     composition,
     inputProps,
     codec: "h264",
-    audioCodec: "aac",
+    separateAudioTo: audioTmp,
     // Apple 하드웨어 인코더(VideoToolbox)만 쓴다. 안 되면 GPL 인코더(libx264)로 몰래 바뀌지 않고 오류를 낸다. 라이선스 방침은 docs/decisions.md 참고.
     hardwareAcceleration: "required",
     videoBitrate: "10M",
-    outputLocation: out,
+    outputLocation: videoTmp,
     logLevel,
     onProgress: ({ progress }) => {
       const pct = Math.floor(progress * 10) * 10;
@@ -57,6 +66,16 @@ async function renderComposition(
       }
     },
   });
+  if (fs.existsSync(audioTmp)) {
+    const { bin, env } = ffmpeg();
+    await promisify(execFile)(
+      bin,
+      ["-y", "-v", "error", "-i", videoTmp, "-i", audioTmp, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", aacEncoder(), "-b:a", "256k", "-movflags", "+faststart", "-shortest", out],
+      { env },
+    );
+    fs.rmSync(videoTmp, { force: true });
+    fs.rmSync(audioTmp, { force: true });
+  } else fs.renameSync(videoTmp, out);
 }
 
 export async function renderTestVideo(projectDir: string): Promise<string> {

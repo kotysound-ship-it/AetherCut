@@ -40,3 +40,6 @@ workspace/settings.json
 workspace/prompts.json
 workspace/google-tts-usage.json
 workspace/.preview*.mp3
+
+# 5-1 직접 빌드한 LGPL FFmpeg(scripts/build-ffmpeg-lgpl.sh로 다시 만들 수 있음)
+vendor/

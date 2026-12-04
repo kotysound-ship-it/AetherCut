@@ -1,18 +1,11 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { BrollPick } from "./broll.js";
+import { aacEncoder, ffmpeg } from "./ffbin.js";
 
 const run = promisify(execFile);
-const require = createRequire(import.meta.url);
-
-/** Remotion이 함께 설치한 FFmpeg(개발용). 배포 전 LGPL 빌드로 교체 예정 — docs/decisions.md */
-function ffmpeg(): { bin: string; env: NodeJS.ProcessEnv } {
-  const dir = path.dirname(require.resolve("@remotion/compositor-darwin-arm64/package.json"));
-  return { bin: path.join(dir, "ffmpeg"), env: { ...process.env, DYLD_LIBRARY_PATH: dir } };
-}
 
 /** 손질할 조각 하나: id = 완성 영상의 컷 번호, cut = 어느 컷의 영상(broll.json)을 쓰는지, from = 원본 시작 위치(초, 없으면 자동) */
 export type BrollJob = { id: number; cut: number; seconds: number; from?: number };
@@ -63,7 +56,7 @@ export async function prepareBroll(
           "-i", path.join(projectDir, pick.file),
           "-t", need.toFixed(2),
           "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920",
-          ...(sound ? ["-c:a", "aac", "-b:a", "160k", "-ac", "2"] : ["-an"]),
+          ...(sound ? ["-c:a", aacEncoder(), "-b:a", "160k", "-ac", "2"] : ["-an"]),
           "-c:v", "h264_videotoolbox", "-b:v", "8M",
           tmp,
         ],
@@ -79,12 +72,12 @@ export async function prepareBroll(
 
 /**
  * 배경음악 크기 맞추기: 곡마다 녹음 크기가 달라(아주 작게 녹음된 곡은 영상에서 거의 안 들림)
- * 영상에 쓰이는 구간이 방송 기준 크기(-16 LUFS, 소리 크기 단위)가 되도록 맞춘 사본 audio/bgm-norm.mp3 를 만든다.
+ * 영상에 쓰이는 구간이 방송 기준 크기(-16 LUFS, 소리 크기 단위)가 되도록 맞춘 사본 audio/bgm-norm.m4a 를 만든다.
  * 두 번에 나눠(측정 → 일정하게 키우기/줄이기) 곡의 강약은 그대로 둔다. 같은 곡이면 다시 만들지 않는다.
  */
 export async function normalizeBgm(projectDir: string, rel: string, seconds: number): Promise<string> {
   const src = path.join(projectDir, rel);
-  const outRel = path.join("audio", "bgm-norm.mp3");
+  const outRel = path.join("audio", "bgm-norm.m4a"); // LGPL 빌드엔 MP3 인코더가 없어 AAC(m4a)로 만든다
   const out = path.join(projectDir, outRel);
   const stampFile = path.join(projectDir, "audio", "bgm-norm.json");
   const st = fs.statSync(src);
@@ -104,7 +97,7 @@ export async function normalizeBgm(projectDir: string, rel: string, seconds: num
   const j = JSON.parse(m[0]);
   // 2) 측정값으로 일정하게 맞추기(linear)
   const af = `loudnorm=${target}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true`;
-  await run(bin, ["-y", "-v", "error", "-i", src, "-af", af, "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "192k", out], { env });
+  await run(bin, ["-y", "-v", "error", "-i", src, "-af", af, "-ar", "48000", "-c:a", aacEncoder(), "-b:a", "192k", out], { env });
   fs.writeFileSync(stampFile, JSON.stringify(stamp));
   console.log(`   배경음악 크기 맞춤: ${Number(j.input_i).toFixed(1)} → -16 LUFS`);
   return outRel;

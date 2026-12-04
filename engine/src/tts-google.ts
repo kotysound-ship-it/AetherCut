@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { ffDir } from "./ffbin.js";
 import { promisify } from "node:util";
 import { ENGINE_DIR, WORKSPACE_DIR } from "./paths.js";
 
@@ -123,7 +124,7 @@ export async function previewGoogleVoice(no: number): Promise<GoogleVoice> {
 
 // ── 단어 시간 추정
 function ffmpeg() {
-  const dir = path.join(ENGINE_DIR, "node_modules", "@remotion", "compositor-darwin-arm64");
+  const dir = ffDir();
   return { bin: path.join(dir, "ffmpeg"), env: { ...process.env, DYLD_LIBRARY_PATH: dir } };
 }
 

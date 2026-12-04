@@ -2,6 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { ffDir } from "./ffbin.js";
 import { promisify } from "node:util";
 import { WORKSPACE_DIR } from "./paths.js";
 import { cleanName } from "./project.js";
@@ -22,7 +23,7 @@ const W = 48;
 const H = 85;
 
 function bins() {
-  const dir = path.dirname(require.resolve("@remotion/compositor-darwin-arm64/package.json"));
+  const dir = ffDir();
   return {
     ffmpeg: path.join(dir, "ffmpeg"),
     ffprobe: path.join(dir, "ffprobe"),

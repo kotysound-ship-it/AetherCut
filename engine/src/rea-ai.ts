@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { ffDir } from "./ffbin.js";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { askStructured } from "./claude.js";
@@ -78,7 +79,7 @@ const SYSTEM = `당신은 한국어 숏폼(YouTube Shorts·Instagram Reels) 편�
 - 그림 한 장은 컷의 한 순간이라 움직임은 알 수 없습니다. 움직임은 추측이라고 밝히거나 쓰지 않습니다.`;
 
 function ffmpeg() {
-  const dir = path.dirname(require.resolve("@remotion/compositor-darwin-arm64/package.json"));
+  const dir = ffDir();
   return { bin: path.join(dir, "ffmpeg"), env: { ...process.env, DYLD_LIBRARY_PATH: dir } };
 }
 

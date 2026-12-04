@@ -72,7 +72,7 @@ export type BgmInfo = { source: "file" | "freesound" | "elevenlabs"; title: stri
 export function installBgm(dir: string, from: string, info: BgmInfo, move = false) {
   const ext = path.extname(from).slice(1).toLowerCase();
   if (!BGM_EXTS.includes(ext)) throw new Error("mp3, m4a, wav, aac 파일만 넣을 수 있습니다.");
-  for (const f of [...BGM_EXTS.map((e) => `bgm.${e}`), "bgm-norm.mp3", "bgm-norm.json"]) fs.rmSync(path.join(dir, "audio", f), { force: true });
+  for (const f of [...BGM_EXTS.map((e) => `bgm.${e}`), "bgm-norm.mp3", "bgm-norm.m4a", "bgm-norm.json"]) fs.rmSync(path.join(dir, "audio", f), { force: true });
   fs.mkdirSync(path.join(dir, "audio"), { recursive: true });
   const to = path.join(dir, "audio", `bgm.${ext}`);
   if (move) fs.renameSync(from, to);

@@ -310,9 +310,9 @@
     "phase": 5,
     "phase_name": "배포 (.dmg)",
     "title": "FFmpeg를 LGPL 빌드로 교체",
-    "status": "진행 중",
-    "note": "Remotion 내장 FFmpeg는 GPL",
-    "date": ""
+    "status": "완료",
+    "note": "Remotion 내장 FFmpeg는 GPL(libx264·libfdk_aac 포함) → FFmpeg 7.1을 LGPL로 직접 빌드(scripts/build-ffmpeg-lgpl.sh, 결과 vendor/ffmpeg-lgpl) · 라이선스 표시 LGPL, GPL·nonfree 꺼짐, 인코더는 Apple VideoToolbox·AudioToolbox(aac_at)·기본 aac뿐 · Remotion이 AAC를 libfdk_aac로만 만드는 문제 → 그림·소리를 따로 받아 LGPL AAC로 합침 · 엔진·앱이 LGPL 판을 자동으로 씀 · 확인: 나레이션·촬영본 원본 소리·배경음악 프로젝트 3개 모두 렌더 정상(약 31초) · 배경음악 맞춤 사본은 MP3→AAC(m4a)",
+    "date": "2026-12-04"
   },
   {
     "id": "5-2",
