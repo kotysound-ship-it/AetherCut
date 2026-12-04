@@ -4,6 +4,7 @@ import path from "node:path";
 import { PRESETS } from "../remotion/Short.js";
 import { assist, editLine, saveScriptLines } from "./assist.js";
 import { analyzeLink } from "./rea-link.js";
+import { animate, chosenModel } from "./anim.js";
 import { collectBroll } from "./broll.js";
 import { WORKSPACE_DIR } from "./paths.js";
 import { createProject, findProject } from "./project.js";
@@ -26,7 +27,9 @@ const argv = process.argv.slice(2);
 const autoYes = argv.includes("--yes");
 const noAi = argv.includes("--no-ai");
 const noAudio = argv.includes("--no-audio");
-const [command, ...rest] = argv.filter((a) => a !== "--yes" && a !== "--no-ai" && a !== "--no-audio");
+const replan = argv.includes("--replan");
+const mode3d = argv.includes("--3d");
+const [command, ...rest] = argv.filter((a) => !["--yes", "--no-ai", "--no-audio", "--replan", "--3d"].includes(a));
 
 async function main() {
   switch (command) {
@@ -34,6 +37,11 @@ async function main() {
       const name = rest.join(" ").trim();
       if (!name) throw new Error('소재 이름을 함께 적어 주세요. 예: npm run new -- "육아템 추천"');
       const { dir, created } = createProject(name);
+      if (created && mode3d) {
+        // 3D 애니메이션 영상으로 만드는 프로젝트(스토리보드·소스 단계가 3D 장면 기준)
+        const f = path.join(dir, "project.json");
+        fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, "utf8")), anim3d: true }, null, 2) + "\n");
+      }
       console.log(
         created
           ? "✅ 새 프로젝트를 만들었습니다."
@@ -118,6 +126,14 @@ async function main() {
       fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
       const label = { voice: "AI 나레이션", bgm: "배경음악", original: "촬영본 원본 소리" }[kind as "voice"];
       console.log(`✅ ${label}을(를) ${on ? "넣습니다" : "뺍니다"}. 다시 렌더하면 영상에 반영됩니다.`);
+      return;
+    }
+    case "anim": {
+      // AI 3D 애니메이션: anim "프로젝트" [all|3|2,5,7] [omni|seedance|kling|minimax] ["원하는 느낌"] [--replan]
+      const [name, which = "all", modelArg, note = ""] = rest;
+      if (!name) throw new Error('예: anim "육아템 추천" all omni "귀여운 채소 캐릭터"');
+      const cuts = which === "all" ? [] : which.split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0);
+      await animate(findProject(name), { cuts, model: chosenModel(modelArg && modelArg !== "-" ? modelArg : undefined), note: note.trim(), replan, autoYes });
       return;
     }
     case "rename": {

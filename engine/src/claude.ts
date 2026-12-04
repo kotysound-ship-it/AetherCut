@@ -205,6 +205,27 @@ export function logUsage(entry: {
   return cost;
 }
 
+/** Claude 말고 다른 유료 AI(3D 영상·이미지 등) 사용 금액도 같은 기록에 남긴다 → 월 한도·영상별 금액에 함께 잡힌다 */
+export function logSpend(entry: { project: string; stage: string; model: string; usd: number; detail?: string }) {
+  fs.mkdirSync(WORKSPACE_DIR, { recursive: true });
+  fs.appendFileSync(
+    USAGE_FILE,
+    JSON.stringify({ at: new Date().toISOString(), model: entry.model, project: entry.project, stage: entry.stage, inputTokens: 0, outputTokens: 0, usd: Number(entry.usd.toFixed(5)), ...(entry.detail ? { detail: entry.detail } : {}) }) + "\n",
+  );
+}
+
+/** 이번 달 한도(설정)를 넘을지 미리 본다. 넘으면 안내하고 false */
+export function withinMonthLimit(usdHigh: number): boolean {
+  const limit = readSettings().monthLimitKrw;
+  if (!limit || limit <= 0) return true;
+  const spent = monthSpend();
+  if (Math.round((spent + usdHigh) * KRW_PER_USD) > limit) {
+    console.log(`⛔ 이번 달 AI 사용 한도(${limit.toLocaleString()}원)를 넘을 수 있어 진행하지 않습니다. 지금까지 ${money(spent)}, 이번 작업 최대 ${money(usdHigh)}. 비용은 나가지 않았습니다.`);
+    return false;
+  }
+  return true;
+}
+
 export function monthSpend(): number {
   if (!fs.existsSync(USAGE_FILE)) return 0;
   const month = new Date().toISOString().slice(0, 7);

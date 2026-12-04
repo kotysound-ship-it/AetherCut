@@ -49,6 +49,8 @@ export type Project = {
     sound?: { bgm?: boolean };
     footage?: { keepAudio?: boolean };
     skipped?: { reference?: boolean };
+    anim3d?: boolean; // 영상 전체를 AI 3D 애니메이션으로
+    anim?: { model?: AnimModel };
   };
   script: Script | null;
   storyboard: { totalSeconds: number; cuts: BoardCut[] } | null;
@@ -72,7 +74,16 @@ export type TypecastVoice = { no: number; id: string; name: string; gender: stri
 export type GoogleVoice = { no: number; id: string; name: string; gender: string };
 export type TemplateInfo = { id: string; name: string; kind: string; error?: string };
 export type ResearchCandidate = { topic: string; angle: string; score: number; why: string; saturated: boolean; differentiation?: string; shooting?: string };
+export type AnimModel = "omni" | "seedance" | "kling" | "minimax";
+/** engine/src/anim.ts MODELS 와 같은 값(화면 표시·예상 비용용) */
+export const ANIM_MODELS: Record<AnimModel, { label: string; usdPerSec: number; min: number; key: "GEMINI_API_KEY" | "FAL_KEY" }> = {
+  omni: { label: "Gemini Omni Flash 720p", usdPerSec: 0.0695, min: 3, key: "GEMINI_API_KEY" },
+  seedance: { label: "Seedance 2.5 Flash 720p", usdPerSec: 0.3024, min: 4, key: "FAL_KEY" },
+  kling: { label: "Kling 3 Pro", usdPerSec: 0.112, min: 3, key: "FAL_KEY" },
+  minimax: { label: "MiniMax H3 768P", usdPerSec: 0.06, min: 5, key: "FAL_KEY" },
+};
 export type Settings = {
+  anim?: { model?: AnimModel };
   monthLimitKrw?: number | null;
   defaults?: { preset?: "vlog" | "minimal" | "punchy"; voice?: boolean; voiceProfile?: Project["meta"]["voice"] | null };
 };

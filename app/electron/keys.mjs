@@ -9,6 +9,8 @@ import { parseEnv } from "node:util";
 export const KEYS = [
   { name: "ANTHROPIC_API_KEY", label: "Claude", use: "스크립트·스토리보드·장면 확인 (유료)", url: "https://console.anthropic.com/settings/keys", important: true },
   { name: "PIXABAY_API_KEY", label: "Pixabay", use: "무료 배경 영상", url: "https://pixabay.com/api/docs/", important: true },
+  { name: "GEMINI_API_KEY", label: "Google AI Studio", use: "AI 3D 애니메이션·장면 그림 (유료 등급)", url: "https://aistudio.google.com/apikey" },
+  { name: "FAL_KEY", label: "fal.ai", use: "3D 애니메이션 다른 모델: Seedance·Kling·MiniMax (선택)", url: "https://fal.ai/dashboard/keys" },
   { name: "TYPECAST_API_KEY", label: "타입캐스트", use: "AI 목소리 (구독 중)" },
   { name: "GOOGLE_TTS_API_KEY", label: "Google 목소리", use: "AI 목소리 (월 100만 자 무료)", url: "https://console.cloud.google.com/apis/credentials" },
   { name: "GOOGLE_STT_API_KEY", label: "Google 받아 적기", use: "촬영본 말소리 받아 적기 (월 60분 무료)", url: "https://console.cloud.google.com/apis/credentials" },

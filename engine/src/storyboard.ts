@@ -153,6 +153,14 @@ function readSelectedScript(projectDir: string) {
   return { version: data.selected, script: data.versions[data.selected - 1]! };
 }
 
+function meta3d(projectDir: string): boolean {
+  try {
+    return Boolean(JSON.parse(fs.readFileSync(path.join(projectDir, "project.json"), "utf8")).anim3d);
+  } catch {
+    return false;
+  }
+}
+
 export async function generateStoryboard(projectDir: string, request: string, autoYes: boolean) {
   const meta = JSON.parse(fs.readFileSync(path.join(projectDir, "project.json"), "utf8"));
   const { version, script } = readSelectedScript(projectDir);
@@ -175,7 +183,10 @@ export async function generateStoryboard(projectDir: string, request: string, au
 
   const plan = await askStructured({
     what: "스토리보드(컷 계획) 만들기",
-    system: SYSTEM,
+    // 3D 애니메이션 프로젝트(anim.ts): 스톡 영상 대신 캐릭터가 나오는 3D 장면으로 계획한다
+    system: meta3d(projectDir)
+      ? SYSTEM.replace("- 실제 촬영 없이 무료 스톡 영상(Pexels 등)만으로 만들 수 있는 장면으로 계획합니다.", "- 이 영상은 전체를 AI 3D 애니메이션으로 만듭니다. 귀엽고 표정 있는 오리지널 3D 캐릭터가 등장해 문장 내용을 연기하는 장면으로 계획합니다(visual 에 캐릭터·행동·배경을 구체적으로).")
+      : SYSTEM,
     userText,
     schema: StoryboardPlan,
     outputLow: 2000,

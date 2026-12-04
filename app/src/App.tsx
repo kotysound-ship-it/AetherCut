@@ -66,6 +66,7 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
   const engine = useEngine();
   const [newOpen, setNewOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  const [new3d, setNew3d] = useState(false);
   const [renameText, setRenameText] = useState<string | null>(null); // 개선 #8: 프로젝트 이름 고치기
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [dir, setDir] = useState<string | null>(null);
@@ -420,7 +421,7 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
               e.preventDefault();
               if (!newName.trim()) return;
               setNewOpen(false);
-              void engine.start(["new", newName.trim()], `새 프로젝트 · ${newName.trim()}`);
+              void engine.start(["new", newName.trim(), ...(new3d ? ["--3d"] : [])], `새 프로젝트 · ${newName.trim()}`);
               setNewName("");
             }}
           >
@@ -428,6 +429,9 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
             <h2>어떤 영상을 만들까요?</h2>
             <p className="modal-note">소재 이름을 적어 주세요. 뜨는 소재를 먼저 찾고 싶으면 아무 프로젝트의 '소재' 단계에서 조사할 수 있어요.</p>
             <input className="search" autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="예: 육아템 추천" />
+            <label className="check-row">
+              <input type="checkbox" checked={new3d} onChange={(e) => setNew3d(e.target.checked)} /> 영상 전체를 AI 3D 애니메이션으로 만들기(귀여운 3D 캐릭터 · 유료, 1분 약 7천 원부터)
+            </label>
             <div className="modal-foot">
               <button type="button" className="btn" onClick={() => setNewOpen(false)}>
                 취소

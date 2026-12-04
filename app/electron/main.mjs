@@ -69,6 +69,7 @@ function saveSettings(next) {
       ...(typeof d.voice === "boolean" ? { voice: d.voice } : {}),
       ...(d.voiceProfile && typeof d.voiceProfile === "object" ? { voiceProfile: d.voiceProfile } : {}),
     },
+    ...(["omni", "seedance", "kling", "minimax"].includes(next?.anim?.model) ? { anim: { model: next.anim.model } } : {}),
   };
   fs.mkdirSync(WORKSPACE, { recursive: true });
   fs.writeFileSync(SETTINGS, JSON.stringify(clean, null, 2) + "\n");
@@ -310,7 +311,7 @@ const ALLOWED = new Set([
   "music", "music-pick", "music-make", "use-template", "templates", "render", "upload", "voice-on", "voice-off",
   "footage", "footage-place", "footage-remove", "footage-make",
   "assist", "line-edit", "look",
-  "sound", "script-save", "skip-step", "rea", "rea-link", "template-make", "rename",
+  "sound", "script-save", "skip-step", "rea", "rea-link", "template-make", "rename", "anim",
 ]);
 let job = null; // { id, child, sender, recent: string[] }
 

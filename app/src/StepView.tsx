@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AskRow, useEngine } from "./engine";
-import { media, sec, type GoogleVoice, type Project, type ResearchCandidate, type ScriptLine, type TemplateInfo, type TypecastVoice } from "./types";
+import { ANIM_MODELS, media, sec, type AnimModel, type GoogleVoice, type Project, type ResearchCandidate, type ScriptLine, type TemplateInfo, type TypecastVoice } from "./types";
 
 type Props = { stepKey: string; project: Project; selectedCut: number | null; onSelectCut: (index: number) => void; onScriptShown?: (i: number) => void };
 
@@ -424,7 +424,11 @@ function SourceView({ project, selectedCut }: { project: Project; selectedCut: n
       {blockerOf("source", project) ? <div className="notice warn">{blockerOf("source", project)}</div> : null}
       <SoundMix project={project} />
 
+      {project.meta.anim3d ? <Anim3D project={project} selectedCut={selectedCut} /> : null}
+
       <MineSection project={project} />
+
+      {project.meta.anim3d ? null : <Anim3D project={project} selectedCut={selectedCut} />}
 
       <Section title="배경 영상(스톡)" note={`${picks.length} / ${total}컷 채워짐 · 내 영상으로 못 채운 컷을 무료 스톡(Pixabay)으로 채웁니다. 장면이 맞는지 AI가 확인합니다.`} right={<Paid />}>
         <div className="btn-row">
@@ -463,6 +467,56 @@ function SourceView({ project, selectedCut }: { project: Project; selectedCut: n
 
       <MusicPicker project={project} />
     </>
+  );
+}
+
+/** AI 3D 애니메이션(anim.ts): 모든 컷 또는 고른 컷을 3D 캐릭터 영상으로 */
+function Anim3D({ project, selectedCut }: { project: Project; selectedCut: number | null }) {
+  const { start, busy } = useEngine();
+  const [model, setModel] = useState<AnimModel>(project.meta.anim?.model ?? "omni");
+  const [note, setNote] = useState("");
+  const [replan, setReplan] = useState(false);
+  useEffect(() => {
+    if (project.meta.anim?.model) return;
+    void window.aether.getSettings().then((st) => st.anim?.model && setModel(st.anim.model));
+  }, [project.meta.anim?.model]);
+  const cuts = project.storyboard?.cuts ?? [];
+  const aiCuts = (project.broll ?? []).filter((p) => p.provider === "ai").length;
+  const spec = ANIM_MODELS[model];
+  const est = (list: typeof cuts) => {
+    const secs = list.reduce((n, c) => n + Math.max(spec.min, Math.ceil(c.end - c.start)), 0);
+    return Math.round((secs * spec.usdPerSec + (list.length + 1) * 0.0336) * 1450);
+  };
+  const sel = cuts.find((c) => c.index === selectedCut);
+  const run = (which: string, label: string) => void start(["anim", project.dir, which, model, note.trim(), ...(replan ? ["--replan"] : [])], label);
+  return (
+    <Section
+      title="AI 3D 애니메이션"
+      note={`스크립트·스토리보드에 맞춰 귀여운 3D 캐릭터 영상을 만듭니다. 캐릭터 시트 1장으로 모든 컷의 캐릭터를 맞추고, 컷 길이만큼 영상을 만들어 배경 영상 자리에 넣어요. 만들기 전에 예상 금액을 보여 주고 승인을 받아요.${aiCuts ? ` · 지금 3D 컷 ${aiCuts}개` : ""}`}
+      right={<Paid />}
+    >
+      {!cuts.length ? <div className="notice warn">먼저 「스토리보드」를 만들어 주세요.</div> : null}
+      <div className="seg anim-models" role="radiogroup" aria-label="3D 모델">
+        {(Object.keys(ANIM_MODELS) as AnimModel[]).map((m) => (
+          <button key={m} className={model === m ? "on" : ""} onClick={() => setModel(m)} title={`약 $${ANIM_MODELS[m].usdPerSec}/초 · ${ANIM_MODELS[m].key === "FAL_KEY" ? "fal.ai 키 필요" : "Google AI Studio 키 필요"}`}>
+            {ANIM_MODELS[m].label}
+          </button>
+        ))}
+      </div>
+      <input className="search" value={note} onChange={(e) => setNote(e.target.value)} placeholder="원하는 캐릭터·느낌(선택) · 예: 표정 있는 귀여운 채소들이 밭에서 뛰노는 느낌" />
+      <label className="check-row">
+        <input type="checkbox" checked={replan} onChange={(e) => setReplan(e.target.checked)} /> 캐릭터·장면 계획부터 새로 짜기(처음이거나 느낌을 바꿀 때)
+      </label>
+      <div className="btn-row">
+        <button className="btn primary" disabled={busy || !cuts.length} onClick={() => run("all", "3D 애니메이션 · 모든 컷")}>
+          모든 컷 3D로 만들기 (약 {est(cuts).toLocaleString()}원)
+        </button>
+        <button className="btn" disabled={busy || !sel} title={sel ? "" : "스토리보드나 타임라인에서 컷을 먼저 고르세요"} onClick={() => sel && run(String(sel.index), `3D 애니메이션 · 컷 ${sel.index}`)}>
+          {sel ? `컷 ${sel.index}만 3D로 (약 ${est([sel]).toLocaleString()}원)` : "고른 컷만 3D로"}
+        </button>
+      </div>
+      <p className="muted small">금액은 대략값이에요(처음엔 계획 만들기 약 30~80원 추가). 다시 만들면 그만큼 더 들어요. AI가 만든 영상은 플랫폼에 올릴 때 'AI 생성 콘텐츠'로 표시해 주세요.</p>
+    </Section>
   );
 }
 

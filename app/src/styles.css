@@ -661,3 +661,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .stage-chip { display: inline-flex; gap: 6px; margin: 0 6px 6px 0; padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); color: var(--text-3); font-size: 12px; }
 .stage-chip b { color: var(--text-1); font-weight: 600; }
 .link-form { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 8px; margin-bottom: 10px; }
+/* AI 3D 애니메이션 */
+.anim-models { flex-wrap: wrap; margin-bottom: 10px; }
+.check-row { display: flex; align-items: center; gap: 8px; margin: 10px 0; color: var(--text-3); font-size: 13px; }
+.check-row input { accent-color: var(--accent); }
+.muted.small { font-size: 12px; margin: 8px 0 0; }

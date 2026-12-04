@@ -31,7 +31,7 @@ export type BrollPick = {
   cut: number;
   query: string;
   file: string; // 프로젝트 폴더 기준 경로
-  provider: "pixabay" | "pexels" | "mine"; // mine = 직접 촬영(footage.ts)
+  provider: "pixabay" | "pexels" | "mine" | "ai"; // mine = 직접 촬영(footage.ts), ai = AI 3D 애니메이션(anim.ts)
   sourceId: number;
   sourceUrl: string;
   author: string;
@@ -460,15 +460,16 @@ export async function collectBroll(projectDir: string, redo: number[] = [], opts
 
 const BEGIN = "<!-- broll:begin -->";
 const END = "<!-- broll:end -->";
-const PROVIDER_LABEL = { pixabay: "Pixabay", pexels: "Pexels", mine: "직접 촬영" } as const;
+const PROVIDER_LABEL = { pixabay: "Pixabay", pexels: "Pexels", mine: "직접 촬영", ai: "AI 3D 애니메이션" } as const;
 const LICENSE_LABEL = {
   pixabay: "Pixabay Content License (상업적 사용 가능)",
   pexels: "Pexels License (상업적 사용 가능)",
   mine: "본인 촬영물",
+  ai: "AI 생성 영상(Gemini API·fal.ai 약관: 생성물 소유권 주장 없음, SynthID 등 표시 포함)",
 } as const;
 
 /** credits.md 의 B-roll 부분을 다시 쓴다(다른 출처 기록은 그대로 둔다). */
-function writeCredits(projectDir: string, picks: BrollPick[]) {
+export function writeCredits(projectDir: string, picks: BrollPick[]) {
   const file = path.join(projectDir, "credits.md");
   const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "# 출처 기록 (credits)\n";
   const providers = [...new Set(picks.map((p) => p.provider))];
@@ -481,7 +482,13 @@ function writeCredits(projectDir: string, picks: BrollPick[]) {
     "## B-roll 영상",
     "",
     ...providers.map((p) =>
-      p === "pixabay" ? "Videos via Pixabay — https://pixabay.com" : p === "pexels" ? "Videos provided by Pexels — https://www.pexels.com" : "직접 촬영한 영상(본인 저작물)",
+      p === "pixabay"
+        ? "Videos via Pixabay — https://pixabay.com"
+        : p === "pexels"
+          ? "Videos provided by Pexels — https://www.pexels.com"
+          : p === "ai"
+            ? "AI로 생성한 3D 애니메이션 영상(생성 모델은 출처 칸 참고). 플랫폼의 'AI 생성 콘텐츠' 표시 규정을 따라 주세요."
+            : "직접 촬영한 영상(본인 저작물)",
     ),
     "",
     "| 파일 | 출처 | 라이선스 | 링크 |",

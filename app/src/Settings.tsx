@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import type { KeyInfo, Project, ProjectSpend, Settings as S } from "./types";
+import { ANIM_MODELS, type AnimModel, type KeyInfo, type Project, type ProjectSpend, type Settings as S } from "./types";
 import { UpdateSection } from "./Update";
 
 const PRESETS: { id: "vlog" | "minimal" | "punchy"; name: string; hint: string }[] = [
@@ -176,6 +176,21 @@ export function SettingsModal({ onClose, spend, project }: { onClose: () => void
                 빼기
               </button>
             ) : null}
+          </div>
+          <div className="set-row wrap">
+            <span className="set-label">3D 모델</span>
+            <div className="seg">
+              {(Object.keys(ANIM_MODELS) as AnimModel[]).map((m) => (
+                <button
+                  key={m}
+                  className={(settings?.anim?.model ?? "omni") === m ? "on" : ""}
+                  title={`약 $${ANIM_MODELS[m].usdPerSec}/초 · ${ANIM_MODELS[m].key === "FAL_KEY" ? "fal.ai 키" : "Google AI Studio 키"}`}
+                  onClick={() => void save({ ...settings, anim: { model: m } }, `기본 3D 모델: ${ANIM_MODELS[m].label}`)}
+                >
+                  {ANIM_MODELS[m].label}
+                </button>
+              ))}
+            </div>
           </div>
           <p className="set-note dim">영상 규격은 1080×1920 · 30fps · H.264로 고정입니다(쇼츠·릴스 공통).</p>
         </section>
