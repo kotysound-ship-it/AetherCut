@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { createFalClient } from "@fal-ai/client";
-import { Agent } from "undici";
+import { Agent, fetch as longFetch } from "undici"; // 내장 fetch(undici 7)에 이 Agent(undici 8)를 넘기면 "fetch failed" → 같은 판의 fetch 를 쓴다
 import { z } from "zod";
 import { writeCredits, type BrollPick } from "./broll.js";
 import { askStructured, askYes, logSpend, money, withinMonthLimit } from "./claude.js";
@@ -114,11 +114,10 @@ export async function makePlan(projectDir: string, note: string, autoYes: boolea
 // ── ② ③ 이미지(Nano Banana 2.1, Gemini Interactions API)
 type Step = { type: string; content?: { type: string; data?: string; uri?: string; mime_type?: string }[] };
 async function interactions(body: unknown): Promise<Step[]> {
-  const res = await fetch(GEMINI, {
+  const res = await longFetch(GEMINI, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key("GEMINI_API_KEY"), "Api-Revision": "2026-05-20" },
     body: JSON.stringify(body),
-    // @ts-expect-error undici 옵션(Node fetch가 지원)
     dispatcher: longWait,
   });
   const text = await res.text();

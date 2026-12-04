@@ -695,5 +695,8 @@ async function main() {
 main().catch((err: unknown) => {
   console.error("❌ 오류가 났습니다. 아래 메시지를 그대로 복사해 Claude에게 보내 주세요.");
   console.error(err instanceof Error ? err.message : err);
+  // 연결 오류(fetch failed 등)는 진짜 원인이 cause 안에 있다
+  const cause = err instanceof Error ? (err as Error & { cause?: unknown }).cause : null;
+  if (cause) console.error(`   원인: ${cause instanceof Error ? cause.message : String(cause)}`);
   process.exitCode = 1;
 });
