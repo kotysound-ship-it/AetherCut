@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld("aether", {
   importKeys: () => ipcRenderer.invoke("keys:import"),
   importKeyFile: () => ipcRenderer.invoke("keys:import-file"),
   workspaceInfo: () => ipcRenderer.invoke("workspace:info"),
+  openLicenses: (which) => ipcRenderer.invoke("licenses:open", which),
+  appVersion: () => ipcRenderer.invoke("app:version"),
   openWorkspace: () => ipcRenderer.invoke("workspace:open"),
   chooseWorkspace: () => ipcRenderer.invoke("workspace:choose"),
   resetWorkspace: () => ipcRenderer.invoke("workspace:reset"),

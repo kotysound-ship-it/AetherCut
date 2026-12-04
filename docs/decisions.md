@@ -196,3 +196,12 @@
 - **처음 실행**: 프로젝트가 없으면 시작 안내 화면. API 키는 설정에서 직접 넣거나 키 파일(.env)을 골라 가져온다.
 - **확인**: 설치용 앱 안의 엔진으로 '엔진 테스트' 전체 렌더 성공(첫 렌더 약 1분 16초, 앱 안에 쓴 파일 0개), 앱 창에서 엔진 실행·기존 프로젝트 열기·영상 재생 확인.
 - **한계**: 임시 서명이라 다른 Mac에서는 "확인되지 않은 개발자" 경고 → 5-3(정식 서명·공증). 앱 아이콘은 아직 Electron 기본.
+
+## 2026-12-04 — 5-4 라이선스 고지
+- **만드는 방법**: `scripts/collect-licenses.mjs`가 설치 파일을 만들 때 앱 안 `Resources/licenses/`를 채운다(`package-mac.sh`가 부름).
+  - `NOTICE.md`(한국어 안내 + FFmpeg 필수 문구 + 소재·개인정보 안내), `THIRD_PARTY_NOTICES.txt`(함께 넣은 npm 부품 173개의 이름·판·라이선스 원문)
+  - `ffmpeg/`: LGPL 원문, 빌드 설정, 빌드 스크립트, **원본 소스 tar.xz(11MB)를 앱에 함께 넣음**(LGPL 소스 제공 의무를 서면 약속 대신 동봉으로 해결)
+  - `remotion/LICENSE.md`, `electron/LICENSE`·`LICENSES.chromium.html`, `fonts/`(Pretendard·Gaegu·Jua OFL)
+- **앱 화면**: 설정 → "정보 · 오픈소스 라이선스"에 주요 부품·라이선스·FFmpeg 문구와 [라이선스 안내 열기]·[전체 원문·FFmpeg 소스 폴더].
+- **확인한 것**: npm 부품에 GPL 라이선스 없음. mediabunny AAC/MP3 인코더는 FFmpeg 기본 AAC(LGPL)·LAME(LGPL) 기반으로 FDK 없음(원문 함께 실음). 원문 파일이 없는 부품 15개(@remotion 하위 패키지 등)는 이름·라이선스만 적고, Remotion은 `remotion/LICENSE.md`로 대신한다.
+- **남은 주의**: Remotion 약관은 배포 시점에 다시 확인(2026-12-02 메모 주의 2). 5-3(정식 서명)은 사용자 결정으로 건너뜀.

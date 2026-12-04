@@ -614,3 +614,6 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .welcome h1 { margin: 0; font-size: 26px; letter-spacing: -0.5px; }
 .welcome p { margin: 0; color: var(--text-3); font-size: 14px; line-height: 1.6; max-width: 520px; }
 .welcome .row { display: flex; gap: 8px; margin-top: 6px; }
+.credits { margin: 0 0 10px; padding-left: 18px; color: var(--text-2); font-size: 13px; line-height: 1.7; }
+.credits b { color: var(--text-1); }
+.credits em { font-style: normal; color: var(--text-3); }

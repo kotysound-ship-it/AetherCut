@@ -392,6 +392,14 @@ app.whenReady().then(() => {
     return importFromEnv(r.filePaths[0]);
   });
   // 작업 폴더(프로젝트·설정·사용 기록이 있는 곳)
+  // 5-4 라이선스 고지 폴더(설치 앱: Resources/licenses, 개발: build/licenses — scripts/collect-licenses.mjs)
+  ipcMain.handle("licenses:open", (_e, which) => {
+    const dir = PACKAGED ? path.join(ROOT, "licenses") : path.join(ROOT, "build", "licenses");
+    const file = which === "notice" ? path.join(dir, "NOTICE.md") : dir;
+    if (!fs.existsSync(file)) throw new Error("라이선스 고지가 아직 없습니다. (개발 중: node scripts/collect-licenses.mjs)");
+    return shell.openPath(file);
+  });
+  ipcMain.handle("app:version", () => app.getVersion());
   ipcMain.handle("workspace:info", () => ({ path: WORKSPACE, isDefault: !CUSTOM_WORKSPACE }));
   ipcMain.handle("workspace:open", () => {
     fs.mkdirSync(WORKSPACE, { recursive: true });

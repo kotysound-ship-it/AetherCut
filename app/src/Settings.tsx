@@ -18,11 +18,13 @@ export function SettingsModal({ onClose, spend, project }: { onClose: () => void
   const [msg, setMsg] = useState<string | null>(null);
   const [limitText, setLimitText] = useState("");
   const [ws, setWs] = useState<{ path: string; isDefault: boolean } | null>(null);
+  const [version, setVersion] = useState("");
 
   const loadKeys = () => window.aether.keyStatus().then(setKeys);
   useEffect(() => {
     void loadKeys();
     window.aether.workspaceInfo().then(setWs);
+    window.aether.appVersion().then(setVersion);
     window.aether.getSettings().then((s) => {
       setSettings(s);
       setLimitText(s.monthLimitKrw ? String(s.monthLimitKrw) : "");
@@ -231,6 +233,39 @@ export function SettingsModal({ onClose, spend, project }: { onClose: () => void
               </li>
             ))}
           </ul>
+        </section>
+
+        <section className="set-sec">
+          <h3>정보 · 오픈소스 라이선스</h3>
+          <p className="set-note">AetherCut {version} · 무료 앱. 아래 부품을 함께 넣어 만들었고, 각 부품의 저작권은 원래 만든 사람에게 있습니다.</p>
+          <ul className="credits">
+            <li>
+              <b>FFmpeg</b> — LGPL v2.1 이상. <em>This software uses libraries from the FFmpeg project under the LGPLv2.1.</em> 원본 소스·빌드 설정을 함께 넣었습니다.
+            </li>
+            <li>
+              <b>Remotion</b> — Remotion License(개인·소규모 무료). 영상 조립·렌더
+            </li>
+            <li>
+              <b>Electron · Chromium</b> — MIT · BSD 계열
+            </li>
+            <li>
+              <b>Pretendard · Gaegu · Jua</b> — SIL Open Font License 1.1
+            </li>
+            <li>
+              <b>그 밖의 오픈소스 부품</b> — MIT·ISC·Apache-2.0·BSD·MPL-2.0 등(전체 목록은 아래)
+            </li>
+            <li>
+              <b>소재</b> — 배경 영상 Pixabay·Pexels, 배경음악 Freesound(CC0)·ElevenLabs, AI 목소리 Google·타입캐스트·ElevenLabs. 영상마다 출처는 프로젝트의 credits.md
+            </li>
+          </ul>
+          <div className="set-row wrap">
+            <button className="btn sm" onClick={() => void run(() => window.aether.openLicenses("notice"), "라이선스 안내를 열었습니다.")}>
+              라이선스 안내 열기
+            </button>
+            <button className="btn sm ghost" onClick={() => void run(() => window.aether.openLicenses("folder"), "라이선스 폴더를 열었습니다.")}>
+              전체 원문·FFmpeg 소스 폴더
+            </button>
+          </div>
         </section>
       </div>
     </div>

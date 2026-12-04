@@ -329,7 +329,7 @@
     "phase_name": "배포 (.dmg)",
     "title": "Apple 개발자 계정 + 코드 서명·공증",
     "status": "예정",
-    "note": "유료 계정 필요 — 시점이 오면 안내",
+    "note": "유료 계정(연 $99) 필요 · 2026-12-04 사용자 결정: 지금은 건너뜀(다른 Mac에서는 '확인되지 않은 개발자' 경고가 뜸)",
     "date": ""
   },
   {
@@ -337,9 +337,9 @@
     "phase": 5,
     "phase_name": "배포 (.dmg)",
     "title": "라이선스 고지 (FFmpeg·Remotion·Pixabay)",
-    "status": "예정",
-    "note": "",
-    "date": ""
+    "status": "완료",
+    "note": "설치 파일을 만들 때 앱 안 licenses 폴더 자동 생성(scripts/collect-licenses.mjs): 한국어 안내 NOTICE.md · 함께 넣은 오픈소스 부품 173개 원문 · FFmpeg LGPL 원문·빌드 설정·원본 소스(11MB 동봉) · Remotion·Electron/Chromium·글꼴(OFL) 라이선스 · 설정 창에 '정보 · 오픈소스 라이선스'와 열기 버튼 · GPL 부품 없음 확인 · dist/AetherCut-0.1.0-arm64.dmg 다시 만듦(449MB)",
+    "date": "2026-12-04"
   },
   {
     "id": "6-0",
@@ -375,6 +375,15 @@
     "title": "스토어 배포 (App Store · Google Play)",
     "status": "예정",
     "note": "Apple 개발자 계정(5-3과 같은 계정) · Google Play 개발자 계정 필요 — 시점이 오면 안내",
+    "date": ""
+  },
+  {
+    "id": "7-1",
+    "phase": 7,
+    "phase_name": "개선 요청 모음 (나중에 한꺼번에)",
+    "title": "소리 구성을 프로젝트마다 자유롭게 고르기 (설정의 'AI 나레이션 / 자막+음악만' 구분 없애기)",
+    "status": "예정",
+    "note": "2026-12-04 사용자 요청 — 바로 고치지 않고 모아 두기 · 자세히: docs/improvements.md #1",
     "date": ""
   }
 ]

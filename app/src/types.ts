@@ -97,6 +97,8 @@ declare global {
       importKeys(): Promise<number>;
       importKeyFile(): Promise<number | null>;
       workspaceInfo(): Promise<{ path: string; isDefault: boolean }>;
+      openLicenses(which: "notice" | "folder"): Promise<string>;
+      appVersion(): Promise<string>;
       openWorkspace(): Promise<string>;
       chooseWorkspace(): Promise<boolean>;
       resetWorkspace(): Promise<void>;

@@ -43,6 +43,9 @@ LEFT="$(find "$RES" -type f \( -name ffmpeg -o -name ffprobe -o -name 'libavcode
 [ -z "$LEFT" ] || { echo "GPL FFmpeg가 남아 있습니다: $LEFT"; exit 1; }
 grep -q "^#define CONFIG_GPL 0" "$RES/vendor/ffmpeg-lgpl/ffmpeg-config.h"
 
+# 5-4 라이선스 고지(FFmpeg 원본 소스 포함)를 앱 안 Resources/licenses 에 넣는다
+node "$ROOT/scripts/collect-licenses.mjs" "$RES/licenses" | sed 's/^/   /'
+
 echo "4/6 앱 이름·정보"
 PL="$APP/Contents/Info.plist"
 pb() { /usr/libexec/PlistBuddy -c "$1" "$PL" >/dev/null 2>&1 || /usr/libexec/PlistBuddy -c "$2" "$PL"; }
