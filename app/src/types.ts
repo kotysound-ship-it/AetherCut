@@ -46,6 +46,9 @@ export type Project = {
     bgm?: { title: string; credit: string };
     voice?: { name: string; provider?: string; id?: string; settings?: { speed: number } };
     look?: { voice?: boolean; preset?: string };
+    sound?: { bgm?: boolean };
+    footage?: { keepAudio?: boolean };
+    skipped?: { reference?: boolean };
   };
   script: Script | null;
   storyboard: { totalSeconds: number; cuts: BoardCut[] } | null;
@@ -110,6 +113,7 @@ declare global {
       workspaceJson<T = unknown>(rel: string): Promise<T | null>;
       workspaceList(rel: string): Promise<{ name: string; dir: boolean }[]>;
       pickVideos(): Promise<string[]>;
+      pickReference(): Promise<string | null>;
     };
   }
 }

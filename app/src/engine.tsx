@@ -25,6 +25,19 @@ type Ctx = {
 const EngineCtx = createContext<Ctx | null>(null);
 export const useEngine = () => useContext(EngineCtx)!;
 
+/** 엔진 오류 문구 속 터미널 명령(npm run …)을 앱의 단계 이름으로 바꾼다 */
+const STEP_OF: Record<string, string> = {
+  research: "소재", choose: "소재", script: "스크립트", pick: "스크립트", storyboard: "스토리보드",
+  broll: "소스·음성", voice: "소스·음성", voices: "소스·음성", narrate: "소스·음성", music: "소스·음성", bgm: "소스·음성",
+  "voice-off": "소스·음성", "voice-on": "소스·음성", footage: "소스·음성", render: "편집", upload: "업로드",
+  rea: "레퍼런스", "template-make": "레퍼런스", "use-template": "레퍼런스", templates: "레퍼런스",
+};
+function appWords(line: string): string {
+  return line
+    .replace(/(먼저\s*)?npm run ([\w-]+)(\s+--\s+("[^"]*"|\S+))*(\s*(을|를|으로|로)\s*)?/g, (_m, _a, cmd: string) => `앱의 「${STEP_OF[cmd] ?? "해당"}」 단계에서 `)
+    .replace(/\s{2,}/g, " ");
+}
+
 export function EngineProvider({ children, onFinish }: { children: ReactNode; onFinish: (args: string[], ok: boolean) => void }) {
   const [run, setRun] = useState<Run | null>(null);
   const waiters = useRef(new Map<number, { args: string[]; resolve: (ok: boolean) => void }>());
@@ -39,8 +52,11 @@ export function EngineProvider({ children, onFinish }: { children: ReactNode; on
           if (!r || r.id !== msg.id) return r;
           if (kind === "line") {
             // 터미널용 안내(npm run …·open …)는 앱에서는 버튼으로 대신하므로 숨긴다
-            if (/npm run |^\s*(바로 보기|전체 보기|자세히 보기).*(open |npm )/.test(msg.line ?? "")) return r;
-            const lines = [...r.lines, { line: msg.line ?? "", err: msg.stream === "err" }].slice(-400);
+            // 단, 오류 줄은 절대 숨기지 않는다(개선 #4) — 터미널 명령 안내만 앱 말로 바꾼다
+            const isErr = msg.stream === "err";
+            if (!isErr && /npm run |^\s*(바로 보기|전체 보기|자세히 보기).*(open |npm )/.test(msg.line ?? "")) return r;
+            const text = isErr ? appWords(msg.line ?? "") : (msg.line ?? "");
+            const lines = [...r.lines, { line: text, err: isErr }].slice(-400);
             return { ...r, lines };
           }
           if (kind === "approve") return { ...r, approve: msg.lines ?? [] };
@@ -175,6 +191,7 @@ export function AskRow({
   initial = "",
   primary = false,
   required = false,
+  disabled = false,
 }: {
   placeholder: string;
   button: string;
@@ -182,6 +199,7 @@ export function AskRow({
   initial?: string;
   primary?: boolean;
   required?: boolean;
+  disabled?: boolean;
 }) {
   const [text, setText] = useState(initial);
   const { busy } = useEngine();
@@ -190,11 +208,11 @@ export function AskRow({
       className="askrow"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!busy && (!required || text.trim())) onRun(text.trim());
+        if (!busy && !disabled && (!required || text.trim())) onRun(text.trim());
       }}
     >
       <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} />
-      <button className={`btn ${primary ? "primary" : ""}`} disabled={busy || (required && !text.trim())}>
+      <button className={`btn ${primary ? "primary" : ""}`} disabled={busy || disabled || (required && !text.trim())}>
         {button}
       </button>
     </form>

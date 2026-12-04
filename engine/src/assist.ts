@@ -179,3 +179,49 @@ export function editLine(projectDir: string, line: number, text: string, highlig
   }
   return { before, after: clean };
 }
+
+/**
+ * 개선 #2: 사용자가 스크립트 한 버전의 문장들을 직접 고쳐 저장한다(무료).
+ * 문장 수가 같으면 스토리보드 자막도 함께 고치고, 문장 수가 바뀌면 스토리보드를 다시 만들어야 한다고 알린다.
+ */
+export function saveScriptLines(
+  projectDir: string,
+  version: number,
+  lines: { section: "hook" | "body" | "cta"; text: string; highlight?: string; emoji?: string }[],
+) {
+  const file = path.join(projectDir, "02_script.json");
+  const data = readJson<SavedScript>(file);
+  if (!data) throw new Error("아직 스크립트가 없습니다.");
+  const v = data.versions[version - 1];
+  if (!v) throw new Error(`버전 번호는 1~${data.versions.length} 중에서 적어 주세요.`);
+  const clean = lines
+    .map((l) => ({ ...l, text: String(l.text ?? "").replace(/\s+/g, " ").trim() }))
+    .filter((l) => l.text);
+  if (!clean.length) throw new Error("문장이 하나도 없습니다.");
+  const before = v.lines.length;
+  v.lines = clean.map((l) => ({
+    section: (["hook", "body", "cta"] as const).includes(l.section) ? l.section : "body",
+    text: l.text,
+    highlight: l.highlight && l.text.includes(l.highlight) ? l.highlight : "",
+    emoji: l.emoji ?? "",
+  }));
+  fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+  const meta = JSON.parse(fs.readFileSync(path.join(projectDir, "project.json"), "utf8"));
+  fs.writeFileSync(path.join(projectDir, "02_script.md"), renderMarkdown(meta.name, data));
+  const board = readJson<Storyboard>(path.join(projectDir, "03_storyboard.json"));
+  let boardNote = "";
+  if (board && data.selected === version) {
+    if (clean.length === before) {
+      v.lines.forEach((l, i) => {
+        for (const c of board.cuts.filter((c) => c.line === i + 1)) {
+          c.subtitle = wrapSubtitle(l.text);
+          c.highlight = l.highlight;
+        }
+      });
+      fs.writeFileSync(path.join(projectDir, "03_storyboard.json"), JSON.stringify(board, null, 2) + "\n");
+      fs.writeFileSync(path.join(projectDir, "03_storyboard.md"), renderStoryboard(meta.name, board));
+      boardNote = "스토리보드 자막도 함께 고쳤습니다.";
+    } else boardNote = `문장 수가 ${before}개 → ${clean.length}개로 바뀌어, 스토리보드를 다시 만들어야 합니다.`;
+  }
+  return { count: clean.length, boardNote };
+}

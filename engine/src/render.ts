@@ -186,7 +186,8 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
   const script = read<SavedScript>("02_script.json", "아직 스크립트가 없습니다.");
   if (!script.selected) throw new Error("스크립트 버전을 아직 고르지 않았습니다. npm run pick 으로 골라 주세요.");
   const chosen = script.versions[script.selected - 1]!;
-  const bgm = findBgm(projectDir);
+  // 개선 #1: 프로젝트에서 배경음악을 끄면(sound bgm off) 음악 파일이 있어도 넣지 않는다
+  const bgm = meta.sound?.bgm === false ? null : findBgm(projectDir);
 
   let beats: Beat[];
   if (voice) {
@@ -204,7 +205,7 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
       const pad = i === chosen.lines.length - 1 ? TAIL : GAP;
       return { line: i + 1, text: l.text, duration: fromFootage && span ? Math.max(0.5, span - pad) : readingSeconds(l.text), audio: null };
     });
-    if (!bgm) console.log("   ⚠️ 목소리도 배경음악도 없어 소리 없는 영상이 됩니다. 배경음악 넣기: npm run bgm");
+    if (!bgm && !meta.footage?.keepAudio) console.log("   ⚠️ 목소리·배경음악·원본 소리가 모두 꺼져 있어 소리 없는 영상이 됩니다.");
   }
 
   const props = buildShortProps(board, beats, new Map(), {

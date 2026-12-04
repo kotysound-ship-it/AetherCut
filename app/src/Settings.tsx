@@ -104,17 +104,6 @@ export function SettingsModal({ onClose, spend, project }: { onClose: () => void
             </div>
           </div>
           <div className="set-row wrap">
-            <span className="set-label">소리</span>
-            <div className="seg">
-              <button className={d.voice !== false ? "on" : ""} onClick={() => void save({ ...settings, defaults: { ...d, voice: true } }, "기본: AI 나레이션 쓰기")}>
-                AI 나레이션
-              </button>
-              <button className={d.voice === false ? "on" : ""} onClick={() => void save({ ...settings, defaults: { ...d, voice: false } }, "기본: 목소리 없이 자막 + 배경음악")}>
-                자막 + 음악만
-              </button>
-            </div>
-          </div>
-          <div className="set-row wrap">
             <span className="set-label">기본 목소리</span>
             <span className="set-val">{d.voiceProfile?.name ?? "정하지 않음 (프로젝트마다 고르기)"}</span>
             {projVoice && projVoice.name !== d.voiceProfile?.name ? (

@@ -33,8 +33,8 @@ export function applyDefaults(meta: Record<string, unknown>): Record<string, unk
   if (!d) return meta;
   const look: Record<string, unknown> = {};
   if (d.preset) look.preset = d.preset;
-  if (d.voice !== undefined) look.voice = d.voice;
+  // 개선 #1: 소리(목소리 켬/끔)는 설정의 기본값으로 정하지 않고 프로젝트마다 고른다
   if (Object.keys(look).length) meta.look = look;
-  if (d.voiceProfile && d.voice !== false) meta.voice = d.voiceProfile;
+  if (d.voiceProfile) meta.voice = d.voiceProfile;
   return meta;
 }

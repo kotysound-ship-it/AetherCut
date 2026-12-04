@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AskRow, useEngine } from "./engine";
-import { media, sec, type GoogleVoice, type Project, type ResearchCandidate, type TemplateInfo, type TypecastVoice } from "./types";
+import { media, sec, type GoogleVoice, type Project, type ResearchCandidate, type ScriptLine, type TemplateInfo, type TypecastVoice } from "./types";
 
 type Props = { stepKey: string; project: Project; selectedCut: number | null; onSelectCut: (index: number) => void };
 
@@ -115,10 +115,44 @@ function ReferenceView({ project }: { project: Project }) {
       if (await start(["templates"], "템플릿 목록 불러오기")) setList((await window.aether.workspaceJson<TemplateInfo[]>("templates-index.json")) ?? []);
     })();
   }, [start]);
+  const reload = async () => {
+    if (await start(["templates"], "템플릿 목록 불러오기")) setList((await window.aether.workspaceJson<TemplateInfo[]>("templates-index.json")) ?? []);
+  };
+  // 레퍼런스 영상 → 분석(컷·말·자막, 무료 + AI 해석 유료) → 템플릿 만들기(유료) → 목록 새로고침
+  const analyze = async () => {
+    const file = await window.aether.pickReference();
+    if (!file) return;
+    const name = `${project.meta.name} 레퍼런스`;
+    if (!(await start(["rea", file, name], "레퍼런스 영상 분석"))) return;
+    if (!(await start(["template-make", name], "레퍼런스로 템플릿 만들기"))) return;
+    await reload();
+  };
+  const skipped = Boolean(project.meta.skipped?.reference);
   return (
+    <>
+    <Section
+      title="레퍼런스 영상으로 템플릿 만들기"
+      note="따라 하고 싶은 숏폼 영상 파일을 고르면 컷 길이·말 빠르기·자막 위치를 재고, AI가 구성·스타일을 해석해 템플릿으로 만듭니다. 레퍼런스의 영상·말·자막 원문은 쓰지 않고 형식만 가져옵니다."
+      right={<Paid />}
+    >
+      <div className="btn-row">
+        <button className="btn primary" disabled={busy} onClick={() => void analyze()}>
+          레퍼런스 영상 고르고 분석하기
+        </button>
+        {project.meta.template ? null : skipped ? (
+          <button className="btn ghost sm" disabled={busy} onClick={() => void start(["skip-step", project.dir, "reference", "undo"], "레퍼런스 단계 되돌리기")}>
+            건너뛴 것 취소
+          </button>
+        ) : (
+          <button className="btn ghost sm" disabled={busy} onClick={() => void start(["skip-step", project.dir, "reference"], "레퍼런스 건너뛰기")}>
+            레퍼런스 없이 건너뛰기
+          </button>
+        )}
+      </div>
+    </Section>
     <Section
       title="템플릿 고르기"
-      note="템플릿은 구성·컷 길이·자막 모양·목소리 사용 여부를 정합니다. 레퍼런스 영상으로 새 템플릿을 만드는 기능은 아직 터미널(npm run rea → template-make)에서 씁니다."
+      note="템플릿은 구성·컷 길이·자막 모양·목소리 사용 여부를 정합니다. 위에서 레퍼런스 영상으로 새 템플릿을 만들 수도 있어요."
       right={<Free />}
     >
       <div className="opt-list">
@@ -150,6 +184,7 @@ function ReferenceView({ project }: { project: Project }) {
         </button>
       ) : null}
     </Section>
+    </>
   );
 }
 
@@ -179,14 +214,7 @@ function ScriptView({ project }: { project: Project }) {
               </button>
             ))}
           </div>
-          <ol className="lines">
-            {v?.lines.map((l, i) => (
-              <li key={i}>
-                <span className="sec">{l.section === "hook" ? "훅" : l.section === "cta" ? "마무리" : "본문"}</span>
-                <span>{l.text}</span>
-              </li>
-            ))}
-          </ol>
+          {v ? <ScriptEditor key={`${shown}-${JSON.stringify(v.lines)}`} project={project} version={shown + 1} lines={v.lines} /> : null}
           {shown + 1 !== s.selected ? (
             <div className="row-end">
               <button className="btn primary" disabled={busy} onClick={() => void start(["pick", project.dir, String(shown + 1)], `${shown + 1}안으로 정하기`)}>
@@ -200,6 +228,65 @@ function ScriptView({ project }: { project: Project }) {
   );
 }
 
+/** 개선 #2: AI가 만든 문장을 직접 고치기(문장 고치기·줄 추가·삭제·구간 바꾸기) → [저장](무료) */
+type EditLine = { section: "hook" | "body" | "cta"; text: string; highlight: string; emoji?: string };
+function ScriptEditor({ project, version, lines }: { project: Project; version: number; lines: ScriptLine[] }) {
+  const { start, busy } = useEngine();
+  const init = lines.map((l) => ({ section: l.section as EditLine["section"], text: l.text, highlight: l.highlight, emoji: (l as { emoji?: string }).emoji ?? "" }));
+  const [draft, setDraft] = useState<EditLine[]>(init);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(init);
+  const set = (i: number, patch: Partial<EditLine>) => setDraft((d) => d.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  const chars = draft.reduce((n, l) => n + l.text.replace(/\s/g, "").length, 0);
+  return (
+    <div className="script-edit">
+      <ol className="lines edit">
+        {draft.map((l, i) => {
+          const len = l.text.replace(/\s/g, "").length;
+          return (
+            <li key={i}>
+              <select value={l.section} onChange={(e) => set(i, { section: e.target.value as EditLine["section"] })} aria-label="구간">
+                <option value="hook">훅</option>
+                <option value="body">본문</option>
+                <option value="cta">마무리</option>
+              </select>
+              <textarea rows={1} value={l.text} onChange={(e) => set(i, { text: e.target.value.replace(/\n/g, " ") })} aria-label={`${i + 1}번 문장`} />
+              <input className="hl" value={l.highlight} placeholder="강조 단어" onChange={(e) => set(i, { highlight: e.target.value })} aria-label="강조 단어" />
+              <span className={`len ${len > 28 ? "warn" : ""}`} title="자막 두 줄 기준 28자 이내 권장">
+                {len}자
+              </span>
+              <span className="line-btns">
+                <button className="btn sm icon ghost" title="아래에 문장 추가" onClick={() => setDraft((d) => [...d.slice(0, i + 1), { section: l.section, text: "", highlight: "" }, ...d.slice(i + 1)])}>
+                  +
+                </button>
+                <button className="btn sm icon ghost" title="이 문장 지우기" disabled={draft.length < 2} onClick={() => setDraft((d) => d.filter((_, k) => k !== i))}>
+                  −
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="row-end">
+        <span className="muted">
+          모두 {chars}자 · 약 {Math.round(chars / 5.5)}초 {dirty ? "· 고친 내용이 있어요" : ""}
+        </span>
+        {dirty ? (
+          <button className="btn ghost" disabled={busy} onClick={() => setDraft(init)}>
+            되돌리기
+          </button>
+        ) : null}
+        <button
+          className="btn"
+          disabled={busy || !dirty || draft.some((l) => !l.text.trim())}
+          onClick={() => void start(["script-save", project.dir, String(version), JSON.stringify(draft)], `${version}안 스크립트 저장`)}
+        >
+          고친 내용 저장 (무료)
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ④ 스토리보드
 function Storyboard({ project, selectedCut, onSelectCut }: Omit<Props, "stepKey">) {
   const { start } = useEngine();
@@ -210,7 +297,11 @@ function Storyboard({ project, selectedCut, onSelectCut }: Omit<Props, "stepKey"
   return (
     <>
       <Section title={board ? "스토리보드 다시 만들기" : "스토리보드 만들기"} note="고른 스크립트로 컷별 화면·시간·자막을 짭니다." right={<Paid />}>
+        {!project.script?.selected ? (
+          <div className="notice warn">먼저 「스크립트」 단계에서 쓸 버전을 골라 주세요({project.script ? "버전 탭에서 [○안으로 정하기]" : "스크립트를 아직 만들지 않았어요"}).</div>
+        ) : null}
         <AskRow
+          disabled={!project.script?.selected}
           placeholder="추가 요청 (선택) · 예: 컷을 더 빠르게"
           button={board ? "다시 만들기" : "만들기"}
           primary={!board}
@@ -282,6 +373,8 @@ function SourceView({ project, selectedCut }: { project: Project; selectedCut: n
   const bad = n?.lines.filter((l) => l.commercial !== true).length ?? 0;
   return (
     <>
+      <SoundMix project={project} />
+
       <MineSection project={project} />
 
       <Section title="배경 영상(스톡)" note={`${picks.length} / ${total}컷 채워짐 · 내 영상으로 못 채운 컷을 무료 스톡(Pixabay)으로 채웁니다. 장면이 맞는지 AI가 확인합니다.`} right={<Paid />}>
@@ -302,12 +395,7 @@ function SourceView({ project, selectedCut }: { project: Project; selectedCut: n
 
       <Section
         title="AI 목소리"
-        note={voiceOn ? `지금: ${project.meta.voice?.name ?? "아직 안 고름"}${n ? ` · 나레이션 ${n.lines.length}문장` : ""}` : "이 프로젝트는 목소리 없이 자막 + 음악으로 만듭니다."}
-        right={
-          <button className="btn ghost sm" disabled={busy} onClick={() => void start([voiceOn ? "voice-off" : "voice-on", project.dir], voiceOn ? "목소리 끄기" : "목소리 켜기")}>
-            {voiceOn ? "목소리 끄기" : "목소리 켜기"}
-          </button>
-        }
+        note={voiceOn ? `지금: ${project.meta.voice?.name ?? "아직 안 고름"}${n ? ` · 나레이션 ${n.lines.length}문장` : ""}` : "AI 나레이션이 꺼져 있어요. 위 '넣을 소리'에서 켤 수 있어요."}
       >
         {voiceOn ? (
           <>
@@ -326,6 +414,38 @@ function SourceView({ project, selectedCut }: { project: Project; selectedCut: n
 
       <MusicPicker project={project} />
     </>
+  );
+}
+
+/** 개선 #1: 이 프로젝트에 넣을 소리를 자유롭게 조합(켜고 끄기, 무료) */
+function SoundMix({ project }: { project: Project }) {
+  const { start, busy } = useEngine();
+  const m = project.meta;
+  const items: { key: "voice" | "bgm" | "original"; label: string; hint: string; on: boolean }[] = [
+    { key: "voice", label: "AI 나레이션", hint: m.voice?.name ? m.voice.name.split(" (")[0]! : "목소리는 아래에서 고르기", on: m.look?.voice !== false },
+    { key: "bgm", label: "배경음악", hint: m.bgm?.title ?? "음악은 아래에서 고르기", on: m.sound?.bgm !== false },
+    { key: "original", label: "촬영본 원본 소리", hint: (project.mine ?? []).length ? "내 영상의 현장음·말소리" : "내 영상을 넣으면 쓸 수 있어요", on: Boolean(m.footage?.keepAudio) },
+  ];
+  return (
+    <Section title="넣을 소리" note="이 프로젝트에 넣을 소리를 골라 주세요. 여러 개를 함께 켜면 목소리가 나올 때 다른 소리는 자동으로 작아집니다. 바꾼 뒤 다시 렌더하면 반영돼요." right={<Free />}>
+      <div className="sound-mix">
+        {items.map((it) => (
+          <button
+            key={it.key}
+            className={`sound-opt ${it.on ? "on" : ""}`}
+            disabled={busy}
+            aria-pressed={it.on}
+            onClick={() => void start(["sound", project.dir, it.key, it.on ? "off" : "on"], `${it.label} ${it.on ? "빼기" : "넣기"}`)}
+          >
+            <span className="check" aria-hidden>{it.on ? "✓" : ""}</span>
+            <span>
+              <b>{it.label}</b>
+              <small>{it.hint}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+    </Section>
   );
 }
 

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { PRESETS } from "../remotion/Short.js";
-import { assist, editLine } from "./assist.js";
+import { assist, editLine, saveScriptLines } from "./assist.js";
 import { collectBroll } from "./broll.js";
 import { WORKSPACE_DIR } from "./paths.js";
 import { createProject, findProject } from "./project.js";
@@ -91,6 +91,43 @@ async function main() {
       if (!name || !num || !text) throw new Error('예: npm run line-edit -- "육아템 추천" 1 "이거 모르면 손해예요" "손해"');
       const r = editLine(findProject(name), Number(num), text, highlight);
       console.log(`✅ ${num}번 문장을 바꿨습니다.\n   전: ${r.before}\n   후: ${r.after}`);
+      return;
+    }
+    case "script-save": {
+      // 앱 전용: 스크립트 한 버전의 문장들을 직접 고쳐 저장(무료). 문장들은 JSON 으로 받는다.
+      const [name, ver, json] = rest;
+      if (!name || !ver || !json) throw new Error("프로젝트·버전·문장(JSON)이 필요합니다.");
+      const r = saveScriptLines(findProject(name), Number(ver), JSON.parse(json));
+      console.log(`✅ ${ver}안 스크립트를 저장했습니다(${r.count}문장). ${r.boardNote}`.trim());
+      if (r.boardNote.includes("다시 만들어야")) console.log("   ⚠️ 스토리보드 단계에서 [다시 만들기]를 눌러 주세요.");
+      return;
+    }
+    case "sound": {
+      // 개선 #1: 프로젝트마다 넣을 소리를 따로 켜고 끈다. 예: sound "육아템 추천" bgm off
+      const [name, kind, onoff] = rest;
+      if (!name || !["voice", "bgm", "original"].includes(kind ?? "") || !["on", "off"].includes(onoff ?? "")) {
+        throw new Error("예: sound 프로젝트 voice|bgm|original on|off");
+      }
+      const file = path.join(findProject(name), "project.json");
+      const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+      const on = onoff === "on";
+      if (kind === "voice") meta.look = { ...(meta.look ?? {}), voice: on };
+      if (kind === "bgm") meta.sound = { ...(meta.sound ?? {}), bgm: on };
+      if (kind === "original") meta.footage = { ...(meta.footage ?? {}), keepAudio: on };
+      fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
+      const label = { voice: "AI 나레이션", bgm: "배경음악", original: "촬영본 원본 소리" }[kind as "voice"];
+      console.log(`✅ ${label}을(를) ${on ? "넣습니다" : "뺍니다"}. 다시 렌더하면 영상에 반영됩니다.`);
+      return;
+    }
+    case "skip-step": {
+      // 개선 #3: 고를 수 있는 단계(레퍼런스)를 사용자가 직접 건너뛰거나 되돌린다
+      const [name, step, undo] = rest;
+      if (!name || step !== "reference") throw new Error("예: skip-step 프로젝트 reference [undo]");
+      const file = path.join(findProject(name), "project.json");
+      const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+      meta.skipped = { ...(meta.skipped ?? {}), reference: undo !== "undo" };
+      fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
+      console.log(undo === "undo" ? "✅ 레퍼런스 단계를 다시 할 차례로 돌렸습니다." : "✅ 레퍼런스 없이 다음 단계로 넘어갑니다.");
       return;
     }
     case "pick": {
@@ -410,8 +447,8 @@ async function main() {
       console.log(analysis.ai ? `\n✅ AI 해석까지 끝났습니다: 훅은 "${analysis.ai.hook.method}", 편집 규칙 ${analysis.ai.recipe.length}개` : "\n   AI 해석은 건너뛰었습니다(무료 분석 결과는 저장됨).");
       console.log("   분석용으로 복사한 영상과 장면 그림은 지웠습니다(원래 파일은 그대로).");
       const outline = path.join(dir, "outline.md");
-      console.log(`\n   편집 아웃라인(컷 표)을 엽니다: ${outline}`);
-      spawn("open", [outline], { stdio: "ignore", detached: true }).unref();
+      console.log(process.env.AETHER_APP === "1" ? "\n   이어서 이 분석으로 템플릿을 만듭니다." : `\n   편집 아웃라인(컷 표)을 엽니다: ${outline}`);
+      if (process.env.AETHER_APP !== "1") spawn("open", [outline], { stdio: "ignore", detached: true }).unref();
       return;
     }
     case "templates": {

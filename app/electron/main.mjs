@@ -148,7 +148,8 @@ function loadProject(dir) {
 
   const steps = [
     { key: "research", label: "소재", status: filled(research) ? "done" : "todo" },
-    { key: "reference", label: "레퍼런스", status: meta.template ? "done" : "skipped" },
+    // 개선 #3: 레퍼런스는 템플릿을 적용하거나 사용자가 [건너뛰기]를 눌러야 지나간다(자동으로 건너뛰지 않음)
+    { key: "reference", label: "레퍼런스", status: meta.template ? "done" : meta.skipped?.reference ? "skipped" : "todo" },
     { key: "script", label: "스크립트", status: script?.selected ? "done" : "todo" },
     { key: "storyboard", label: "스토리보드", status: storyboard ? "done" : "todo" },
     { key: "source", label: "소스·음성", status: broll && (narration || voiceOff) ? "done" : "todo" },
@@ -257,6 +258,7 @@ const ALLOWED = new Set([
   "music", "music-pick", "music-make", "use-template", "templates", "render", "upload", "voice-on", "voice-off",
   "footage", "footage-place", "footage-remove", "footage-make",
   "assist", "line-edit", "look",
+  "sound", "script-save", "skip-step", "rea", "template-make",
 ]);
 let job = null; // { id, child, sender, recent: string[] }
 
@@ -433,6 +435,17 @@ app.whenReady().then(() => {
   ipcMain.handle("workspace:json", (_e, rel) => readWorkspaceJson(rel));
   ipcMain.handle("workspace:list", (_e, rel) => listWorkspace(rel));
   // 직접 촬영한 영상 고르기(macOS 파일 선택 창). 고른 경로만 엔진에 넘긴다.
+  // 레퍼런스 영상 하나 고르기(분석만 하고 원본은 건드리지 않음)
+  ipcMain.handle("dialog:reference", async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const r = await dialog.showOpenDialog(win, {
+      title: "레퍼런스 영상 고르기",
+      buttonLabel: "분석하기",
+      properties: ["openFile"],
+      filters: [{ name: "영상", extensions: ["mp4", "mov", "m4v", "webm", "mkv"] }],
+    });
+    return r.canceled ? null : r.filePaths[0];
+  });
   ipcMain.handle("dialog:videos", async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showOpenDialog(win, {

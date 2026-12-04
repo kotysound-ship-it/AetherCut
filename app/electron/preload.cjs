@@ -38,4 +38,5 @@ contextBridge.exposeInMainWorld("aether", {
   workspaceJson: (rel) => ipcRenderer.invoke("workspace:json", rel),
   workspaceList: (rel) => ipcRenderer.invoke("workspace:list", rel),
   pickVideos: () => ipcRenderer.invoke("dialog:videos"),
+  pickReference: () => ipcRenderer.invoke("dialog:reference"),
 });
