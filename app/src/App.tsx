@@ -233,6 +233,24 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
 
       <main className="panel work">
         {error ? <div className="empty">{error}</div> : null}
+        {!error && projects.length === 0 ? (
+          <div className="welcome">
+            <span className="eyebrow">시작하기</span>
+            <h1>첫 영상을 만들어 볼까요?</h1>
+            <p>
+              새 프로젝트를 만들면 소재 → 스크립트 → 스토리보드 → 소스·음성 → 편집 → 업로드 순서로 안내해 드려요. 먼저 설정(톱니바퀴)에서 API 키를 넣어 주세요.
+            </p>
+            <p>이미 만든 프로젝트가 있다면 설정 → 작업 폴더에서 그 폴더를 고르면 그대로 이어서 할 수 있어요.</p>
+            <div className="row">
+              <button className="btn primary" disabled={engine.busy} onClick={() => setNewOpen(true)}>
+                새 프로젝트 만들기
+              </button>
+              <button className="btn" onClick={() => setSettingsOpen(true)}>
+                설정 열기
+              </button>
+            </div>
+          </div>
+        ) : null}
         {project && current ? (
           <>
             <div className="work-head">

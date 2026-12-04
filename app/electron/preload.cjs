@@ -17,6 +17,11 @@ contextBridge.exposeInMainWorld("aether", {
   setKey: (name, value) => ipcRenderer.invoke("keys:set", name, value),
   removeKey: (name) => ipcRenderer.invoke("keys:remove", name),
   importKeys: () => ipcRenderer.invoke("keys:import"),
+  importKeyFile: () => ipcRenderer.invoke("keys:import-file"),
+  workspaceInfo: () => ipcRenderer.invoke("workspace:info"),
+  openWorkspace: () => ipcRenderer.invoke("workspace:open"),
+  chooseWorkspace: () => ipcRenderer.invoke("workspace:choose"),
+  resetWorkspace: () => ipcRenderer.invoke("workspace:reset"),
   openKeyPage: (name) => ipcRenderer.invoke("keys:open", name),
   // 4-2 엔진 실행
   run: (args) => ipcRenderer.invoke("engine:run", args),

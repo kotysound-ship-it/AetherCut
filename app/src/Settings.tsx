@@ -17,10 +17,12 @@ export function SettingsModal({ onClose, spend, project }: { onClose: () => void
   const [value, setValue] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [limitText, setLimitText] = useState("");
+  const [ws, setWs] = useState<{ path: string; isDefault: boolean } | null>(null);
 
   const loadKeys = () => window.aether.keyStatus().then(setKeys);
   useEffect(() => {
     void loadKeys();
+    window.aether.workspaceInfo().then(setWs);
     window.aether.getSettings().then((s) => {
       setSettings(s);
       setLimitText(s.monthLimitKrw ? String(s.monthLimitKrw) : "");
@@ -128,6 +130,27 @@ export function SettingsModal({ onClose, spend, project }: { onClose: () => void
         </section>
 
         <section className="set-sec">
+          <h3>작업 폴더</h3>
+          <p className="set-note">프로젝트(영상·음성 파일)와 설정·사용 기록이 저장되는 곳입니다. 이미 만든 프로젝트가 있으면 그 폴더(안에 projects 폴더가 있는 곳)를 고르세요. 고르면 앱이 다시 켜집니다.</p>
+          <div className="set-row wrap">
+            <span className="set-val path">{ws?.path ?? "…"}</span>
+          </div>
+          <div className="set-row wrap">
+            <button className="btn sm" onClick={() => void window.aether.openWorkspace()}>
+              Finder에서 열기
+            </button>
+            <button className="btn sm" onClick={() => void window.aether.chooseWorkspace()}>
+              다른 폴더 고르기…
+            </button>
+            {ws && !ws.isDefault ? (
+              <button className="btn sm ghost" onClick={() => void window.aether.resetWorkspace()}>
+                기본 위치로
+              </button>
+            ) : null}
+          </div>
+        </section>
+
+        <section className="set-sec">
           <h3>API 키</h3>
           <p className="set-note">키는 Mac 키체인으로 잠가서 이 컴퓨터에만 보관하고, 화면에는 끝 4자리만 보여 줍니다. 키체인 키가 .env 파일보다 먼저 쓰입니다.</p>
           {inEnv ? (
@@ -138,6 +161,20 @@ export function SettingsModal({ onClose, spend, project }: { onClose: () => void
               </button>
             </div>
           ) : null}
+          <div className="set-row wrap">
+            <button
+              className="btn sm"
+              onClick={() =>
+                void run(async () => {
+                  const n = await window.aether.importKeyFile();
+                  if (n === null) throw new Error("취소했습니다.");
+                  if (!n) throw new Error("가져올 새 키가 없었어요(이미 있거나 파일에 키가 없음).");
+                }, "키 파일에서 키를 가져와 키체인에 넣었습니다.")
+              }
+            >
+              키 파일(.env)에서 가져오기…
+            </button>
+          </div>
           <ul className="keys">
             {keys.map((k) => (
               <li key={k.name}>

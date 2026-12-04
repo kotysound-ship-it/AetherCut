@@ -11,7 +11,7 @@ import type { TestCardProps } from "../remotion/TestCard.js";
 import type { BrollPick } from "./broll.js";
 import { getBrowserExecutable } from "./browser.js";
 import { aacEncoder, ffDir, ffmpeg, isLgpl } from "./ffbin.js";
-import { ENGINE_DIR } from "./paths.js";
+import { ENGINE_DIR, WORKSPACE_DIR } from "./paths.js";
 import { normalizeBgm, prepareBroll, type BrollJob } from "./prep.js";
 import type { SavedScript } from "./script.js";
 import { wrapSubtitle, type Storyboard } from "./storyboard.js";
@@ -33,6 +33,15 @@ async function renderComposition(
   const serveUrl = await bundle({
     entryPoint: path.join(ENGINE_DIR, "remotion", "index.ts"),
     publicDir: projectDir,
+    // 5-2: 설치한 앱 안(읽기 전용)에는 쓰지 않도록, 설계도 준비 캐시를 작업 폴더로 옮긴다
+    ...(process.env.AETHER_PACKAGED === "1"
+      ? {
+          webpackOverride: (config) => ({
+            ...config,
+            cache: { type: "filesystem" as const, cacheDirectory: path.join(WORKSPACE_DIR, ".cache", "webpack") },
+          }),
+        }
+      : {}),
   });
   const browserExecutable = await getBrowserExecutable();
   const composition = await selectComposition({ serveUrl, browserExecutable, binariesDirectory: ffDir(), id, inputProps, logLevel });

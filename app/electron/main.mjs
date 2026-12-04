@@ -9,11 +9,27 @@ import { fileURLToPath } from "node:url";
 import { KEYS, engineEnv, importFromEnv, keyStatus, removeKey, setKey } from "./keys.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, "..", ".."); // AetherCut 폴더
-const PROJECTS = path.join(ROOT, "workspace", "projects");
-const USAGE = path.join(ROOT, "workspace", "usage.jsonl");
+// 5-2: 설치한 앱(.app)에서는 엔진·FFmpeg가 앱 안(Resources)에 있고, 작업물·설정은 앱 밖
+//      ~/Library/Application Support/AetherCut 에 둔다(앱 안에는 절대 쓰지 않는다).
+//      개발 중(npm start)에는 지금처럼 저장소 폴더를 쓴다.
+const PACKAGED = app.isPackaged;
+if (PACKAGED) app.setPath("userData", path.join(app.getPath("appData"), "AetherCut"));
+const ROOT = PACKAGED ? process.resourcesPath : path.resolve(HERE, "..", ".."); // 개발: AetherCut 폴더
+// 작업 폴더: 설정 창에서 바꾼 곳(location.json)이 있으면 그곳, 없으면 기본 위치
+const LOCATION = path.join(app.getPath("userData"), "location.json");
+const DEFAULT_WORKSPACE = PACKAGED ? path.join(app.getPath("userData"), "workspace") : path.join(ROOT, "workspace");
+const CUSTOM_WORKSPACE = (() => {
+  try {
+    const w = JSON.parse(fs.readFileSync(LOCATION, "utf8")).workspace;
+    return typeof w === "string" && fs.existsSync(w) ? w : null;
+  } catch {
+    return null;
+  }
+})();
+const WORKSPACE = CUSTOM_WORKSPACE ?? DEFAULT_WORKSPACE;
+const PROJECTS = path.join(WORKSPACE, "projects");
+const USAGE = path.join(WORKSPACE, "usage.jsonl");
 const KRW_PER_USD = 1450; // engine/src/claude.ts 와 같은 값
-// 엔진이 쓰는 FFmpeg(Remotion 내장). 배포 전 LGPL 빌드로 교체 예정(5-1).
 // 5-1: 직접 빌드한 LGPL 판이 있으면 그것을 쓴다(engine/src/ffbin.ts 와 같은 규칙)
 const FF_LGPL = path.join(ROOT, "vendor", "ffmpeg-lgpl");
 const FF_DIR = fs.existsSync(path.join(FF_LGPL, "ffmpeg")) && fs.existsSync(path.join(FF_LGPL, "remotion"))
@@ -21,7 +37,6 @@ const FF_DIR = fs.existsSync(path.join(FF_LGPL, "ffmpeg")) && fs.existsSync(path
   : path.join(ROOT, "engine", "node_modules", "@remotion", "compositor-darwin-arm64");
 const PEAKS_PER_SEC = 100;
 const ENGINE = path.join(ROOT, "engine");
-const WORKSPACE = path.join(ROOT, "workspace");
 const APPROVE_MARK = "@@AETHER_APPROVE"; // engine/src/claude.ts 와 같은 값
 const ENV_FILE = path.join(ROOT, ".env");
 const SETTINGS = path.join(WORKSPACE, "settings.json"); // engine/src/settings.ts 와 같은 파일
@@ -251,9 +266,9 @@ function runEngine(sender, args) {
     throw new Error("허용되지 않은 명령입니다.");
   }
   const id = Date.now();
-  const child = spawn(process.execPath, [path.join(ENGINE, "node_modules", "tsx", "dist", "cli.mjs"), "src/cli.ts", ...args], {
+  const child = spawn(process.execPath, [path.join(ENGINE, "node_modules", "tsx", "dist", "cli.mjs"), path.join(ENGINE, "src", "cli.ts"), ...args], {
     cwd: ENGINE,
-    env: { ...process.env, ...engineEnv(), ELECTRON_RUN_AS_NODE: "1", AETHER_APP: "1", FORCE_COLOR: "0", NO_COLOR: "1" },
+    env: { ...process.env, ...engineEnv(), AETHERCUT_WORKSPACE: WORKSPACE, AETHERCUT_FFMPEG_DIR: FF_DIR, ...(PACKAGED ? { AETHER_PACKAGED: "1" } : {}), ELECTRON_RUN_AS_NODE: "1", AETHER_APP: "1", FORCE_COLOR: "0", NO_COLOR: "1" },
     stdio: ["pipe", "pipe", "pipe"],
   });
   job = { id, child, sender, recent: [] };
@@ -369,6 +384,35 @@ app.whenReady().then(() => {
   ipcMain.handle("keys:set", (_e, name, value) => setKey(String(name), value));
   ipcMain.handle("keys:remove", (_e, name) => removeKey(String(name)));
   ipcMain.handle("keys:import", () => importFromEnv(ENV_FILE));
+  // 키 파일(.env)을 골라서 가져오기 — 설치한 앱은 개발 폴더의 .env 를 모르므로
+  ipcMain.handle("keys:import-file", async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const r = await dialog.showOpenDialog(win, { title: "키 파일(.env) 고르기", properties: ["openFile", "showHiddenFiles"] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    return importFromEnv(r.filePaths[0]);
+  });
+  // 작업 폴더(프로젝트·설정·사용 기록이 있는 곳)
+  ipcMain.handle("workspace:info", () => ({ path: WORKSPACE, isDefault: !CUSTOM_WORKSPACE }));
+  ipcMain.handle("workspace:open", () => {
+    fs.mkdirSync(WORKSPACE, { recursive: true });
+    return shell.openPath(WORKSPACE);
+  });
+  ipcMain.handle("workspace:choose", async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const r = await dialog.showOpenDialog(win, { title: "작업 폴더 고르기 (projects 폴더가 들어 있는 곳)", properties: ["openDirectory", "createDirectory"] });
+    if (r.canceled || !r.filePaths[0]) return false;
+    let dir = r.filePaths[0];
+    if (path.basename(dir) === "projects") dir = path.dirname(dir); // projects 폴더 자체를 골랐으면 그 위
+    fs.writeFileSync(LOCATION, JSON.stringify({ workspace: dir }, null, 2));
+    app.relaunch();
+    app.exit(0);
+    return true;
+  });
+  ipcMain.handle("workspace:reset", () => {
+    fs.rmSync(LOCATION, { force: true });
+    app.relaunch();
+    app.exit(0);
+  });
   ipcMain.handle("keys:open", (_e, name) => {
     const k = KEYS.find((x) => x.name === name);
     if (k?.url) void shell.openExternal(k.url);

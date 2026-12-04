@@ -319,9 +319,9 @@
     "phase": 5,
     "phase_name": "배포 (.dmg)",
     "title": ".dmg 설치 파일 만들기",
-    "status": "예정",
-    "note": "",
-    "date": ""
+    "status": "완료",
+    "note": "scripts/package-mac.sh → dist/AetherCut-0.1.0-arm64.dmg(약 446MB, 앱 972MB, 만드는 데 약 50초) · 앱 안에 화면·엔진·렌더용 브라우저·LGPL FFmpeg, GPL FFmpeg는 빼고 남아 있으면 멈춤 · 작업물·키는 앱 밖 ~/Library/Application Support/AetherCut · 처음 실행 안내 화면 · 설정에 작업 폴더 고르기(기존 프로젝트 이어서)·키 파일(.env) 가져오기 추가 · 확인: 설치용 앱 엔진으로 전체 렌더 성공(앱 안에 쓴 파일 0개), 앱 창에서 기존 프로젝트 5개 열기·재생·엔진 실행 · 한계: 이 Mac용 임시 서명이라 다른 Mac은 경고(5-3), 아이콘은 기본",
+    "date": "2026-12-04"
   },
   {
     "id": "5-3",

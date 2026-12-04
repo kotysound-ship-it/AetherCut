@@ -187,3 +187,12 @@
 - **빌드 결과(2026-12-04)**: FFmpeg 7.1, 라이선스 표시 LGPL v2.1+, CONFIG_GPL/NONFREE/VERSION3 = 0. 인코더는 h264/hevc/prores_videotoolbox · aac · aac_at만(libx264·libfdk_aac·MP3 없음). 빌드 폴더는 띄어쓰기 없는 `~/Library/Caches/AetherCut/ffmpeg-build`(FFmpeg 빌드는 경로의 띄어쓰기를 못 다룸).
 - **렌더 확인(LGPL 판)**: 나레이션(엔진 테스트 35.7초) · 촬영본 원본 소리(내영상 시험 31.3초) · 배경음악(엔진 테스트 자막만 38.2초, 음악 맞춤 -17.8→-16 LUFS) 모두 정상, 렌더 약 31초.
 - **배포(5-2) 때**: `vendor/ffmpeg-lgpl/`을 앱에 넣고 앱이 `AETHERCUT_FFMPEG_DIR`로 넘긴다. LGPL 고지(5-4)에 FFmpeg 소스 받는 곳·빌드 설정(`BUILDCONF.txt`)·빌드 스크립트를 싣는다.
+
+## 2026-12-04 — 5-2 설치 파일(.dmg) 만들기
+- **방법**: `scripts/package-mac.sh` — 추가 설치 도구 없이 Electron 앱 틀을 복사해 AetherCut.app 을 만들고(ditto·PlistBuddy), 이 Mac용 임시 서명(ad-hoc) 후 `hdiutil`로 `dist/AetherCut-<버전>-arm64.dmg`를 만든다(약 50초). 작업은 띄어쓰기 없는 `~/Library/Caches/AetherCut/package`에서.
+- **앱 안**: 화면, 엔진(렌더용 브라우저 포함 — 첫 실행에 내려받지 않음), LGPL FFmpeg. **빼는 것**: 개발 캐시, TypeScript 도구, Remotion 내장 GPL FFmpeg(남아 있으면 만들기를 멈춤).
+- **실행 파일 이름**: `Electron`이면 Electron이 설치 안 된 개발 실행으로 여겨(app.isPackaged=false) 개발 폴더를 쓴다 → 공식 패키저와 같게 `AetherCut`, `AetherCut Helper (…)`로 바꾼다.
+- **데이터 위치**: 설치한 앱은 `~/Library/Application Support/AetherCut/`(키·브라우저·`workspace/`)를 쓰고 앱 안에는 쓰지 않는다(렌더 준비 캐시도 작업 폴더로). 설정 → 작업 폴더에서 다른 폴더(예: 개발 중 만든 workspace)를 고를 수 있다.
+- **처음 실행**: 프로젝트가 없으면 시작 안내 화면. API 키는 설정에서 직접 넣거나 키 파일(.env)을 골라 가져온다.
+- **확인**: 설치용 앱 안의 엔진으로 '엔진 테스트' 전체 렌더 성공(첫 렌더 약 1분 16초, 앱 안에 쓴 파일 0개), 앱 창에서 엔진 실행·기존 프로젝트 열기·영상 재생 확인.
+- **한계**: 임시 서명이라 다른 Mac에서는 "확인되지 않은 개발자" 경고 → 5-3(정식 서명·공증). 앱 아이콘은 아직 Electron 기본.

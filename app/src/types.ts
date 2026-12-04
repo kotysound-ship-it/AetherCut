@@ -95,6 +95,11 @@ declare global {
       setKey(name: string, value: string): Promise<void>;
       removeKey(name: string): Promise<void>;
       importKeys(): Promise<number>;
+      importKeyFile(): Promise<number | null>;
+      workspaceInfo(): Promise<{ path: string; isDefault: boolean }>;
+      openWorkspace(): Promise<string>;
+      chooseWorkspace(): Promise<boolean>;
+      resetWorkspace(): Promise<void>;
       openKeyPage(name: string): Promise<void>;
       run(args: string[]): Promise<number>;
       answer(id: number, yes: boolean): Promise<void>;
