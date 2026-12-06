@@ -24,7 +24,10 @@ export type ShortCut = {
   sound?: number; // 촬영본 원본 소리 크기(0~1). 없으면 소리 끔
   cut?: number; // 어느 컷의 영상(broll.json)인지. 없으면 index 와 같음(4-2b 나누기·순서 바꾸기 뒤에는 다름)
   from?: number; // 원본 영상에서 실제로 쓴 시작 위치(초) — 앱 타임라인 편집용 기록
+  bubble?: Bubble; // 개선 #13: 3D 영상 말풍선에 얹는 글자
 };
+/** 말풍선 글자. track 의 t 는 원본 영상 기준 초, x·y·w·h 는 화면 비율(0~1). srcFrom/srcDur 로 이 조각의 시간을 원본 시간으로 바꾼다 */
+export type Bubble = { lines: string[]; track: { t: number; x: number; y: number; w: number; h: number; v: boolean }[]; srcFrom: number; srcDur: number };
 /** 말하는 구간 [시작, 끝](초). 이 구간에서는 촬영본 원본 소리를 duckTo 만큼 줄이고, 말 없는 틈에는 원래 크기로 키운다. */
 export type Speech = { spans: [number, number][]; duckTo: number };
 
@@ -112,15 +115,85 @@ const CutView: React.FC<{ cut: ShortCut; frames: number; style: Style; speech?: 
   }
   return (
     <AbsoluteFill style={{ backgroundColor: "#000", opacity, transform: `translateX(${x}px)` }}>
-      {cut.src ? (
-        <OffthreadVideo
-          src={staticFile(cut.src)}
-          muted={!cut.sound}
-          volume={(f) => (cut.sound ?? 0) * duckGain(cut.start + f / fps, speech)}
-          style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${scale})` }}
-        />
-      ) : null}
+      <AbsoluteFill style={{ transform: `scale(${scale})` }}>
+        {cut.src ? (
+          <OffthreadVideo
+            src={staticFile(cut.src)}
+            muted={!cut.sound}
+            volume={(f) => (cut.sound ?? 0) * duckGain(cut.start + f / fps, speech)}
+            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        ) : null}
+        {cut.src && cut.bubble ? <BubbleText bubble={cut.bubble} /> : null}
+      </AbsoluteFill>
     </AbsoluteFill>
+  );
+};
+
+/** t초(원본 기준)의 말풍선 위치: 앞뒤 점 사이를 부드럽게 잇는다. 안 보이는 구간은 v=0 */
+export function bubbleAt(track: Bubble["track"], t: number) {
+  if (!track.length) return null;
+  const k = track.findIndex((p) => p.t > t);
+  const a = k === -1 ? track[track.length - 1]! : k === 0 ? track[0]! : track[k - 1]!;
+  const b = k === -1 || k === 0 ? a : track[k]!;
+  if (!a.v && !b.v) return null;
+  if (!a.v || !b.v) {
+    const on = a.v ? a : b;
+    const near = a.v ? t - a.t < (b.t - a.t) / 2 : b.t - t < (b.t - a.t) / 2;
+    return near ? { ...on, o: 1 } : null;
+  }
+  // 크기가 확 바뀌는 구간(말풍선이 막 튀어나오는 중 등)은 위치를 믿기 어려워 글자를 잠깐 숨긴다
+  if (Math.max(a.w, b.w) / Math.max(1e-6, Math.min(a.w, b.w)) > 1.5) return null;
+  const u = b.t === a.t ? 0 : Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t)));
+  const e = u * u * (3 - 2 * u);
+  const mix = (p: number, q: number) => p + (q - p) * e;
+  return { x: mix(a.x, b.x), y: mix(a.y, b.y), w: mix(a.w, b.w), h: mix(a.h, b.h), v: true, o: 1 };
+}
+
+const BubbleText: React.FC<{ bubble: Bubble }> = ({ bubble }) => {
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  let t = bubble.srcFrom + frame / fps;
+  if (bubble.srcDur > 0 && t >= bubble.srcDur) t %= bubble.srcDur;
+  const p = bubbleAt(bubble.track, t);
+  if (!p) return null;
+  const w = p.w * width, h = p.h * height;
+  const lines = bubble.lines.filter((l) => l.trim());
+  const longest = Math.max(1, ...lines.map((l) => [...l].length));
+  // 말풍선 몸통 안쪽(가로 82%, 세로 66%)에 들어가는 가장 큰 글자
+  const size = Math.min((w * 0.82) / (longest * 0.98), (h * 0.66) / (lines.length * 1.18));
+  // 말풍선이 막 나타나 아직 작을 때는 글자를 숨겼다가, 커지면서 서서히 보이게(글자가 풍선 밖으로 넘치지 않게)
+  const show = Math.min(1, Math.max(0, (size - width * 0.03) / (width * 0.015)));
+  if (show <= 0) return null;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: p.x * width,
+        top: p.y * height,
+        width: w,
+        height: h * 0.9, // 아래쪽엔 꼬리가 붙어 있어 글자를 살짝 위로
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        fontFamily: FONT.round,
+        fontWeight: 400,
+        fontSize: size,
+        lineHeight: 1.18,
+        color: "#1d1d1f",
+        letterSpacing: "-0.02em",
+        textAlign: "center",
+        whiteSpace: "nowrap",
+        opacity: show,
+      }}
+    >
+      {lines.map((l, i) => (
+        <div key={i}>
+          <Txt text={l} />
+        </div>
+      ))}
+    </div>
   );
 };
 

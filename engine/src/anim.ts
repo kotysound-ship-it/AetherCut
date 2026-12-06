@@ -6,6 +6,7 @@ import { createFalClient } from "@fal-ai/client";
 import { Agent, fetch as longFetch } from "undici"; // 내장 fetch(undici 7)에 이 Agent(undici 8)를 넘기면 "fetch failed" → 같은 판의 fetch 를 쓴다
 import { z } from "zod";
 import { writeCredits, type BrollPick } from "./broll.js";
+import { buildTrack, decideCut, locateBubble, readOverlays, removeOverlay, saveOverlay } from "./bubble.js";
 import { askStructured, askYes, logSpend, money, withinMonthLimit } from "./claude.js";
 import { ffmpeg } from "./ffbin.js";
 import { ENGINE_DIR } from "./paths.js";
@@ -224,8 +225,11 @@ export async function animate(projectDir: string, opts: { cuts: number[]; model:
   fs.mkdirSync(dir, { recursive: true });
   const project = path.basename(projectDir);
   const spec = MODELS[opts.model];
-  key(spec.needs); // 키가 없으면 비용을 쓰기 전에 멈춘다
-  if (spec.needs === "FAL_KEY") key("GEMINI_API_KEY"); // 키 이미지는 Google(Nano Banana)로 만든다
+  const needKeys = () => {
+    key(spec.needs); // 키가 없으면 비용을 쓰기 전에 멈춘다
+    if (spec.needs === "FAL_KEY") key("GEMINI_API_KEY"); // 키 이미지는 Google(Nano Banana)로 만든다
+  };
+  if (!opts.note || !opts.cuts.length) needKeys(); // 고른 컷 요청은 "글자만 얹기"일 수 있어 영상을 만들 때 확인
 
   let plan = opts.replan ? null : readJson<AnimPlan>(path.join(dir, "plan.json"));
   const targets = (opts.cuts.length ? board.cuts.filter((c) => opts.cuts.includes(c.index)) : board.cuts).map((c) => ({ ...c, len: c.end - c.start }));
@@ -237,11 +241,61 @@ export async function animate(projectDir: string, opts: { cuts: number[]; model:
     console.log("   참고 이미지가 바뀌어 캐릭터·장면 계획과 캐릭터 시트를 새로 만듭니다.");
     plan = null;
   }
+  // 개선 #13: 모든 컷을 다시 만들면서 새 요청을 쓰면, 예전 계획을 그대로 쓰지 않고 요청을 넣어 계획을 새로 짠다
+  if (plan && !opts.cuts.length && opts.note && opts.note !== (plan as AnimPlan & { note?: string }).note) {
+    console.log("   새 요청이 있어 캐릭터·장면 계획을 요청에 맞춰 새로 짭니다.");
+    plan = null;
+  }
+  const planFresh = !plan;
   if (!plan) {
     plan = await makePlan(projectDir, opts.note, opts.autoYes);
     if (!plan) return null;
   }
 
+  const listFile = path.join(projectDir, "assets", "broll.json");
+  const picks: BrollPick[] = readJson<BrollPick[]>(listFile) ?? [];
+
+  // 개선 #13: 고른 컷에 요청을 쓰면(계획은 그대로) AI가 요청을 먼저 읽는다 →
+  //   "글자만 얹기"면 영상은 그대로 두고 말풍선 위치를 찾아 글자를 얹는다(영상 비용 없음),
+  //   "다시 만들기"면 그 컷의 장면 지시만 요청대로 고쳐 다시 만든다.
+  const textFor = new Map<number, { text: string; lines: string[] }>();
+  if (!planFresh && opts.note && opts.cuts.length) {
+    const textOnly: number[] = [];
+    for (const t of targets) {
+      const p = plan.cuts.find((x) => x.cut === t.index)!;
+      const pick = picks.find((x) => x.cut === t.index && x.provider === "ai");
+      const video = pick && fs.existsSync(path.join(projectDir, pick.file)) ? path.join(projectDir, pick.file) : null;
+      const keyImage = path.join(dir, `cut-${String(t.index).padStart(2, "0")}.jpg`);
+      const r = await decideCut({ projectDir, cut: t.index, note: opts.note, prompts: p, video, keyImage: fs.existsSync(keyImage) ? keyImage : null, autoYes: opts.autoYes });
+      if (!r) return null;
+      const d = r.decision;
+      console.log(`   💬 컷 ${t.index}: ${d.summary}`);
+      if (d.action === "text_only" && pick) {
+        const track = await buildTrack(r.frames, d.boxes);
+        if (!track.some((k) => k.v)) {
+          console.log(`   ⚠️ 컷 ${t.index}: 영상에서 말풍선을 찾지 못했습니다. 말풍선이 있는 장면으로 다시 만들려면 요청에 "다시 만들어서"를 넣어 주세요.`);
+        } else {
+          saveOverlay(projectDir, { cut: t.index, sourceId: pick.sourceId, text: d.text, lines: d.lines.length ? d.lines : [d.text], track, raw: d.boxes, createdAt: new Date().toISOString() });
+          console.log(`   ✍️ 컷 ${t.index}: 말풍선에 "${d.text}" 글자를 얹었습니다(영상은 그대로, 영상 비용 없음).`);
+        }
+        textOnly.push(t.index);
+        continue;
+      }
+      if (d.image) p.image = d.image;
+      if (d.motion) p.motion = d.motion;
+      if (d.action === "regenerate_and_text" && d.text) textFor.set(t.index, { text: d.text, lines: d.lines.length ? d.lines : [d.text] });
+    }
+    const planFile = path.join(dir, "plan.json");
+    const saved = readJson<Record<string, unknown>>(planFile) ?? {};
+    fs.writeFileSync(planFile, JSON.stringify({ ...saved, cuts: plan.cuts }, null, 2) + "\n");
+    targets.splice(0, targets.length, ...targets.filter((t) => !textOnly.includes(t.index)));
+    if (!targets.length) {
+      console.log(`\n✅ 영상은 그대로 두고 글자만 얹었습니다. 렌더하면 완성 영상에 들어갑니다.`);
+      return { made: [], total: 0 };
+    }
+  }
+
+  needKeys();
   const sheet = path.join(dir, "characters.jpg");
   const needSheet = !fs.existsSync(sheet) || opts.replan || refsChanged;
   const clipSecs = targets.map((t) => clampSec(opts.model, t.len));
@@ -267,8 +321,6 @@ export async function animate(projectDir: string, opts: { cuts: number[]; model:
     logSpend({ project, stage: "anim_image", model: IMAGE_MODEL, usd: IMAGE_USD, detail: "characters" });
   }
 
-  const listFile = path.join(projectDir, "assets", "broll.json");
-  const picks: BrollPick[] = readJson<BrollPick[]>(listFile) ?? [];
   const made: number[] = [];
   for (const [i, t] of targets.entries()) {
     const p = plan.cuts.find((x) => x.cut === t.index)!;
@@ -312,6 +364,18 @@ export async function animate(projectDir: string, opts: { cuts: number[]; model:
       fs.writeFileSync(listFile, JSON.stringify(picks, null, 2) + "\n"); // 컷마다 저장(중간에 멈춰도 만든 것은 남음)
       made.push(t.index);
       process.stdout.write(` 완료\n`);
+      // 말풍선 글자: 새 영상에 맞춰 위치를 다시 찾는다. 글자 요청이 없으면 예전 글자는 뺀다(위치가 달라져서)
+      const want = textFor.get(t.index);
+      if (want) {
+        const loc = await locateBubble(projectDir, t.index, vid, opts.autoYes);
+        const track = loc ? await buildTrack(loc.frames, loc.boxes) : [];
+        if (track.some((k) => k.v)) {
+          saveOverlay(projectDir, { cut: t.index, sourceId: pick.sourceId, ...want, track, raw: loc!.boxes, createdAt: new Date().toISOString() });
+          console.log(`   ✍️ 컷 ${t.index}: 말풍선에 "${want.text}" 글자를 얹었습니다.`);
+        } else console.log(`   ⚠️ 컷 ${t.index}: 새 영상에서 말풍선을 찾지 못해 글자는 넣지 못했습니다.`);
+      } else if (readOverlays(projectDir).some((o) => o.cut === t.index) && removeOverlay(projectDir, t.index)) {
+        console.log(`   컷 ${t.index}: 영상이 새로 바뀌어 예전 말풍선 글자는 뺐습니다. 필요하면 다시 요청해 주세요.`);
+      }
     } catch (e) {
       process.stdout.write(" 실패\n");
       console.log(`   ⚠️ 컷 ${t.index}: ${(e as Error).message}`);

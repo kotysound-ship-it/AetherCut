@@ -516,6 +516,11 @@ function Anim3D({ project, selectedCut }: { project: Project; selectedCut: numbe
         ))}
       </div>
       <input className="search" value={note} onChange={(e) => setNote(e.target.value)} placeholder="원하는 캐릭터·느낌(선택) · 예: 우유병 대신 첨부한 우리 제품을 3D로" />
+      {aiCuts && sel && note.trim() && !replan ? (
+        <p className="muted small">
+          컷 {sel.index}에 요청을 쓰면 AI가 먼저 읽어요(약 30~70원). "지금 애니메이션은 그대로 + 말풍선 글자"처럼 글자만 넣는 요청이면 영상은 다시 만들지 않고 말풍선 위치를 찾아 글자를 얹어요(영상 비용 없음, 한글 정확). 장면을 바꾸는 요청이면 그 컷만 고쳐 다시 만들어요.
+        </p>
+      ) : null}
       <RefDrop project={project} />
       <label className="check-row">
         <input type="checkbox" checked={replan} onChange={(e) => setReplan(e.target.checked)} /> 캐릭터·장면 계획부터 새로 짜기(처음이거나 느낌을 바꿀 때)
@@ -553,6 +558,21 @@ function Anim3D({ project, selectedCut }: { project: Project; selectedCut: numbe
               </figure>
             ))}
           </div>
+          {project.bubbles?.length ? (
+            <div className="anim-bubbles">
+              {project.bubbles.map((b) => {
+                const stale = aiPicks.find((p) => p.cut === b.cut)?.sourceId !== b.sourceId;
+                return (
+                  <span key={b.cut} className={`chip ${stale ? "" : "ok"}`} title={stale ? "영상이 바뀌어 렌더에 들어가지 않아요. 다시 요청해 주세요." : "렌더할 때 말풍선 위치를 따라 얹어요"}>
+                    컷 {b.cut} 말풍선: “{b.text}”{stale ? " (영상 바뀜)" : ""}
+                    <button className="btn sm" disabled={busy} onClick={() => void runAndRerender(start, project, ["bubble", project.dir, "del", String(b.cut)], `컷 ${b.cut} 말풍선 글자 빼기`)}>
+                      빼기
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
           <div className="anim-next">
             <span>다음 할 일:</span>
             {voiceOn && !project.narration ? (

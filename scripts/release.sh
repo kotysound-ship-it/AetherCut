@@ -28,5 +28,5 @@ require("fs").writeFileSync(out+"/latest.json",JSON.stringify(j,null,2)+"\n");' 
 echo "✅ 릴리스 파일 준비: $OUT"
 ls -lh "$OUT"
 echo "다음: 열리는 GitHub 페이지에 위 두 파일을 끌어다 놓고 [Publish release]를 눌러 주세요(태그 v$VERSION)."
-open "https://github.com/$REPO/releases/new?tag=v$VERSION&title=AetherCut%20$VERSION"
-open "$OUT"
+[ -n "${RELEASE_NO_OPEN:-}" ] || open "https://github.com/$REPO/releases/new?tag=v$VERSION&title=AetherCut%20$VERSION"
+[ -n "${RELEASE_NO_OPEN:-}" ] || open "$OUT"

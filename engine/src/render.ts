@@ -10,6 +10,7 @@ import { readable, type Style } from "../remotion/styles.js";
 import type { TestCardProps } from "../remotion/TestCard.js";
 import type { BrollPick } from "./broll.js";
 import { getBrowserExecutable } from "./browser.js";
+import { readOverlays } from "./bubble.js";
 import { aacEncoder, ffDir, ffmpeg, isLgpl } from "./ffbin.js";
 import { ENGINE_DIR, WORKSPACE_DIR } from "./paths.js";
 import { normalizeBgm, prepareBroll, type BrollJob } from "./prep.js";
@@ -248,6 +249,7 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
     if (b) Object.assign(c, { cut: c.cut ?? c.index, from: b.from });
     if (b?.sound) c.sound = 1;
   }
+  attachBubbles(projectDir, props.cuts);
   // 나레이션이 있으면 말하는 동안만 원본 소리를 25%로 줄이고, 말 없는 틈에는 원래 크기로(덕킹)
   if (voice && props.cuts.some((c) => c.sound)) {
     const dur = new Map(beats.map((b) => [b.line, b.duration]));
@@ -303,4 +305,30 @@ function brollCuts(projectDir: string): Set<number> {
   const f = path.join(projectDir, "assets", "broll.json");
   const picks: BrollPick[] = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : [];
   return new Set(picks.map((p) => p.cut));
+}
+
+/** 개선 #13: 3D 컷 말풍선 글자(assets/ai3d/overlays.json)를 그 컷 조각에 붙인다. 영상이 바뀌었으면(sourceId 다름) 붙이지 않는다 */
+function attachBubbles(projectDir: string, cuts: ShortProps["cuts"]) {
+  const overlays = readOverlays(projectDir);
+  if (!overlays.length) return;
+  let picks: BrollPick[] = [];
+  try {
+    picks = JSON.parse(fs.readFileSync(path.join(projectDir, "assets", "broll.json"), "utf8")) as BrollPick[];
+  } catch {
+    return;
+  }
+  let n = 0;
+  for (const c of cuts) {
+    const id = c.cut ?? c.index;
+    const o = overlays.find((x) => x.cut === id);
+    const pk = picks.find((x) => x.cut === id);
+    if (!o || !pk || !c.src) continue;
+    if (pk.sourceId !== o.sourceId) {
+      console.log(`   ⚠️ 컷 ${id}: 영상이 바뀌어 말풍선 글자("${o.text}")는 넣지 않았습니다. 다시 요청해 주세요.`);
+      continue;
+    }
+    c.bubble = { lines: o.lines, track: o.track, srcFrom: c.from ?? 0, srcDur: pk.duration };
+    n++;
+  }
+  if (n) console.log(`   ✍️ 말풍선 글자 ${n}곳을 얹습니다.`);
 }

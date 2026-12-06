@@ -171,6 +171,7 @@ function loadProject(dir) {
   const refs = fs.existsSync(refsDir) ? fs.readdirSync(refsDir).filter((f) => /\.jpe?g$/i.test(f)).sort().map((f) => ({ name: f, rel: `assets/ai3d/refs/${f}` })) : [];
   const animPlanRaw = readJson(p("assets", "ai3d", "plan.json"));
   const animPlan = animPlanRaw ? { summary: animPlanRaw.summary ?? "", characters: (animPlanRaw.characters ?? []).map((c) => c.name) } : null;
+  const bubbles = (readJson(p("assets", "ai3d", "overlays.json")) ?? []).map((o) => ({ cut: o.cut, text: o.text, sourceId: o.sourceId })); // 개선 #13 말풍선 글자
   const timeline = readJson(p("timeline.json"));
   const autoProps = readJson(p("output", "auto.props.json"));
   const assistant = (readText(p("assistant.jsonl")) ?? "").split("\n").flatMap((l) => {
@@ -181,7 +182,7 @@ function loadProject(dir) {
     }
   });
   return {
-    dir, meta, script, storyboard, broll, narration, props, final, steps, music, mine, timeline, autoProps, assistant, refs, animPlan, finalAt,
+    dir, meta, script, storyboard, broll, narration, props, final, steps, music, mine, timeline, autoProps, assistant, refs, animPlan, bubbles, finalAt,
     upload: filled(upload) ? upload : null,
     research: filled(research) ? research : null,
   };

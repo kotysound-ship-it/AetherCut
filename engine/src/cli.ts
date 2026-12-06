@@ -5,6 +5,7 @@ import { PRESETS } from "../remotion/Short.js";
 import { assist, editLine, saveScriptLines } from "./assist.js";
 import { analyzeLink } from "./rea-link.js";
 import { animate, chosenModel } from "./anim.js";
+import { removeOverlay } from "./bubble.js";
 import { collectBroll } from "./broll.js";
 import { WORKSPACE_DIR } from "./paths.js";
 import { createProject, findProject } from "./project.js";
@@ -134,6 +135,14 @@ async function main() {
       if (!name) throw new Error('예: anim "육아템 추천" all omni "귀여운 채소 캐릭터"');
       const cuts = which === "all" ? [] : which.split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0);
       await animate(findProject(name), { cuts, model: chosenModel(modelArg && modelArg !== "-" ? modelArg : undefined), note: note.trim(), replan, autoYes });
+      return;
+    }
+    case "bubble": {
+      // 개선 #13: 3D 컷 말풍선 글자 빼기 — bubble "프로젝트" del 2
+      const [name, act, cutArg] = rest;
+      if (!name || act !== "del" || !Number(cutArg)) throw new Error('예: bubble "육아템 추천" del 2');
+      const ok = removeOverlay(findProject(name), Number(cutArg));
+      console.log(ok ? `✅ 컷 ${cutArg}의 말풍선 글자를 뺐습니다. 다시 렌더하면 반영됩니다.` : `컷 ${cutArg}에는 말풍선 글자가 없습니다.`);
       return;
     }
     case "rename": {

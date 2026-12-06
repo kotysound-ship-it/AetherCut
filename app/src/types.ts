@@ -18,7 +18,7 @@ export type BoardCut = {
   text_overlay: string;
 };
 
-export type BrollPick = { cut: number; query: string; file: string; lowRes: boolean; aiMatch?: boolean; author: string; provider?: string; from?: number; duration: number };
+export type BrollPick = { cut: number; query: string; file: string; lowRes: boolean; aiMatch?: boolean; author: string; provider?: string; sourceId?: number; from?: number; duration: number };
 
 export type RenderedCut = { index: number; start: number; end: number; src: string | null; transition: string; overlay: string; cut?: number; from?: number };
 export type RenderedLine = { start: number; end: number; audio: string | null; subtitle: string[]; highlight: string; voiceSec?: number };
@@ -68,6 +68,7 @@ export type Project = {
   assistant: AssistTurn[]; // 4-4 AI 도우미 대화(assistant.jsonl)
   refs: { name: string; rel: string }[]; // 첨부한 참고 이미지(AI 3D·AI 도우미)
   animPlan: { summary: string; characters: string[] } | null;
+  bubbles: { cut: number; text: string; sourceId: number }[]; // 3D 컷 말풍선에 얹은 글자(개선 #13)
   steps: Step[];
 };
 

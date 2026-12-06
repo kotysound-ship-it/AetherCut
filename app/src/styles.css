@@ -685,3 +685,5 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .anim-clip video { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: var(--r-sm); background: #000; display: block; }
 .anim-clip figcaption { font-size: 11px; color: var(--text-4); text-align: center; margin-top: 3px; }
 .anim-next { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; font-size: 13px; color: var(--text-3); }
+.anim-bubbles { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.anim-bubbles .chip { display: inline-flex; align-items: center; gap: 8px; }
