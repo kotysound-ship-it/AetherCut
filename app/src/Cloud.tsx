@@ -69,7 +69,7 @@ export function CloudSection() {
             <b>{st.email || "구글 계정"}</b> 로그인됨 ·{" "}
             {st.syncing ? "동기화 중…" : st.lastSync ? `마지막 동기화 ${when(st.lastSync)}` : "아직 동기화 전"}
           </span>
-          <button className="btn sm" disabled={st.syncing || Boolean(busy)} onClick={() => void act("sync", async () => { await window.aether.syncNow(); reload(); await loadLists(); }, "동기화했습니다.")}>
+          <button className="btn sm" disabled={st.syncing || Boolean(busy)} onClick={() => void act("sync", async () => { const r = await window.aether.syncNow(); setSt(r); if (r.error) throw new Error(r.error); reload(); await loadLists(); }, "동기화했습니다.")}>
             지금 동기화
           </button>
           <button className="btn sm" disabled={Boolean(busy)} onClick={() => void act("out", async () => setSt(await window.aether.signOut()), "로그아웃했습니다. 이 Mac의 키·프로젝트는 그대로 있어요.")}>

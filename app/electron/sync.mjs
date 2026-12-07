@@ -64,7 +64,7 @@ const writeMeta = (m) => fs.writeFileSync(META_FILE(), JSON.stringify(m, null, 2
 
 function setStatus(patch) {
   status = { ...status, ...patch };
-  ctx?.notify({ ...status });
+  ctx?.notify(syncStatus());
 }
 export const syncStatus = () => ({ ...status, configured: Boolean(client()) });
 
@@ -114,18 +114,21 @@ export async function signIn() {
   });
   const tok = await tokenRequest({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirect });
   if (!tok.refresh_token) throw new Error("구글이 로그인 유지 정보를 주지 않았습니다. 다시 시도해 주세요.");
+  // 구글 로그인 화면에서 드라이브 권한은 따로 체크하는 칸이라, 빠지면 동기화가 안 된다
+  if (!String(tok.scope ?? "").includes("drive.appdata")) throw new Error(NEED_DRIVE);
   const email = tok.id_token ? JSON.parse(Buffer.from(tok.id_token.split(".")[1], "base64url").toString()).email ?? "" : "";
   writeAuth({ refreshToken: tok.refresh_token, email });
   access = { token: tok.access_token, until: Date.now() + (tok.expires_in - 60) * 1000 };
   setStatus({ signedIn: true, email, error: "" });
-  await syncNow(); // 처음 로그인: 클라우드 것을 받고 이 Mac 것을 합쳐 올린다
-  return syncStatus();
+  const st = await syncNow(); // 처음 로그인: 클라우드 것을 받고 이 Mac 것을 합쳐 올린다
+  if (st.error) throw new Error(st.error);
+  return st;
 }
 
-export function signOut() {
+export function signOut(keepError = false) {
   writeAuth(null);
   access = null;
-  setStatus({ signedIn: false, email: "", lastSync: null, error: "" });
+  setStatus({ signedIn: false, email: "", lastSync: null, ...(keepError ? {} : { error: "" }) });
   return syncStatus();
 }
 
@@ -139,7 +142,7 @@ async function tokenRequest(params) {
   const j = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (j.error === "invalid_grant") {
-      signOut();
+      signOut(true);
       throw new Error("구글 로그인이 만료됐습니다. 설정에서 다시 로그인해 주세요.");
     }
     throw new Error(`구글 로그인 확인 실패(${res.status}${j.error ? ` ${j.error}` : ""})`);
@@ -147,6 +150,7 @@ async function tokenRequest(params) {
   return j;
 }
 
+const NEED_DRIVE = "구글 로그인 화면에서 'Google Drive … 구성 데이터' 칸(또는 '모두 선택')이 체크되지 않아 동기화할 수 없어요. 다시 [Google로 로그인]을 누르고 그 칸을 체크한 뒤 [계속]을 눌러 주세요.";
 let access = null;
 async function token() {
   if (access && access.until > Date.now()) return access.token;
@@ -167,6 +171,10 @@ async function drive(url, init = {}) {
     const t = await res.text().catch(() => "");
     if (res.status === 403 && /accessNotConfigured|has not been used|disabled/i.test(t)) throw new Error("구글 드라이브 기능이 아직 켜지지 않았습니다(개발자 설정). 잠시 뒤 다시 시도해 주세요.");
     if (res.status === 403 && /storageQuotaExceeded/i.test(t)) throw new Error("구글 드라이브 저장 공간이 부족합니다.");
+    if (res.status === 403 && /insufficient/i.test(t)) {
+      signOut(true);
+      throw new Error(NEED_DRIVE);
+    }
     throw new Error(`구글 드라이브 요청 실패(${res.status}): ${t.slice(0, 200)}`);
   }
   return res;
