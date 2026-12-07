@@ -99,6 +99,11 @@ export function CloudSection() {
         </div>
       )}
       {st.error ? <div className="notice warn">⚠️ {st.error}</div> : null}
+      {st.signedIn && st.mobile === "relogin" ? (
+        <div className="notice warn">📱 휴대폰 앱에서 프로젝트를 보려면 [로그아웃] → [Google로 로그인]을 한 번 다시 해 주세요(구글 화면에서 칸 2개 모두 체크). 키·설정·프로젝트는 그대로 있어요.</div>
+      ) : st.signedIn && st.mobile ? (
+        <div className="notice warn">📱 {st.mobile}</div>
+      ) : null}
       {msg ? <p className="set-note">{msg}</p> : null}
 
       {st.signedIn ? (

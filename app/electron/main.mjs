@@ -189,6 +189,34 @@ function loadProject(dir) {
   };
 }
 
+/** 8-2 휴대폰 앱용 프로젝트 요약(글자만, 작게). 완성 영상은 sync.mjs 가 따로 올린다. */
+function mobileSummaries() {
+  return listProjects().flatMap(({ dir, createdAt, updatedAt }) => {
+    try {
+      const p = loadProject(dir);
+      const v = p.script?.versions?.[(p.script.selected ?? 1) - 1];
+      return [{
+        folder: dir,
+        name: p.meta.name ?? dir,
+        createdAt,
+        updatedAt: Math.round(updatedAt),
+        title: p.meta.title ?? null,
+        template: p.meta.template ?? null,
+        steps: p.steps.map(({ key, label, status }) => ({ key, label, status })),
+        script: v ? { label: v.label, lines: v.lines.map((l) => ({ section: l.section, text: l.text, highlight: l.highlight })) } : null,
+        storyboard: p.storyboard
+          ? { totalSeconds: p.storyboard.totalSeconds, cuts: p.storyboard.cuts.map((c) => ({ no: c.index, start: c.start, end: c.end, visual: c.visual ?? "", subtitle: (c.subtitle ?? []).join(" ") })) }
+          : null,
+        upload: p.upload,
+        finalAt: p.finalAt,
+        finalFile: p.final ? path.join(PROJECTS, dir, p.final) : null,
+      }];
+    } catch {
+      return [];
+    }
+  });
+}
+
 /** 4-2b: 타임라인에서 직접 고친 내용 저장(null 이면 지워서 원래대로). 렌더할 때 엔진이 읽는다(engine/src/timeline.ts). */
 function saveTimeline(dir, data) {
   const base = insideProjects(dir);
@@ -601,6 +629,7 @@ app.whenReady().then(() => {
     workspace: WORKSPACE,
     envFile: ENV_FILE,
     notify: (st) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send("sync:state", st)),
+    mobileSummaries,
   });
   app.on("browser-window-focus", () => {
     const st = syncStatus();

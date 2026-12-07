@@ -17,13 +17,15 @@ import { parseEnv, promisify } from "node:util";
 import { KEYS, readAll, writeAll } from "./keys.mjs";
 
 const run = promisify(execFile);
-const SCOPES = "openid email https://www.googleapis.com/auth/drive.appdata";
+// drive.file: 휴대폰 앱(8단계)과 나눌 "AetherCut 휴대폰용" 폴더(이 앱이 만든 파일만 보임). 휴대폰의 기기 코드 로그인은 drive.appdata 를 못 받는다.
+const SCOPES = "openid email https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file";
+const MOBILE_FOLDER = "AetherCut 휴대폰용";
 const STATE_NAME = "aethercut-state.json";
 const PROJECT_PREFIX = "project-";
 const KEY_NAMES = new Set(KEYS.map((k) => k.name));
 
-let ctx = null; // { root, workspace, envFile, notify(state) }
-let status = { signedIn: false, email: "", lastSync: null, syncing: false, error: "", configured: false };
+let ctx = null; // { root, workspace, envFile, notify(state), mobileSummaries() }
+let status = { signedIn: false, email: "", lastSync: null, syncing: false, error: "", configured: false, mobile: "" }; // mobile: "" | "relogin" | 오류 문구
 
 const userFile = (n) => path.join(app.getPath("userData"), n);
 const AUTH_FILE = () => userFile("google.bin");
@@ -118,8 +120,8 @@ export async function signIn() {
   if (!String(tok.scope ?? "").includes("drive.appdata")) throw new Error(NEED_DRIVE);
   const email = tok.id_token ? JSON.parse(Buffer.from(tok.id_token.split(".")[1], "base64url").toString()).email ?? "" : "";
   writeAuth({ refreshToken: tok.refresh_token, email });
-  access = { token: tok.access_token, until: Date.now() + (tok.expires_in - 60) * 1000 };
-  setStatus({ signedIn: true, email, error: "" });
+  access = { token: tok.access_token, until: Date.now() + (tok.expires_in - 60) * 1000, scope: String(tok.scope ?? "") };
+  setStatus({ signedIn: true, email, error: "", mobile: "" });
   const st = await syncNow(); // 처음 로그인: 클라우드 것을 받고 이 Mac 것을 합쳐 올린다
   if (st.error) throw new Error(st.error);
   return st;
@@ -157,7 +159,7 @@ async function token() {
   const a = readAuth();
   if (!a) throw new Error("구글에 로그인되어 있지 않습니다.");
   const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: a.refreshToken });
-  access = { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 };
+  access = { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000, scope: String(t.scope ?? "") };
   return access.token;
 }
 
@@ -180,11 +182,11 @@ async function drive(url, init = {}) {
   return res;
 }
 
-async function listFiles(q) {
+async function listFiles(q, space = "appDataFolder") {
   const out = [];
   let pageToken = "";
   do {
-    const p = new URLSearchParams({ spaces: "appDataFolder", fields: "nextPageToken,files(id,name,size,modifiedTime,appProperties)", pageSize: "200", ...(q ? { q } : {}), ...(pageToken ? { pageToken } : {}) });
+    const p = new URLSearchParams({ spaces: space, fields: "nextPageToken,files(id,name,size,modifiedTime,appProperties)", pageSize: "200", ...(q ? { q } : {}), ...(pageToken ? { pageToken } : {}) });
     const j = await (await drive(`${DRIVE}?${p}`)).json();
     out.push(...(j.files ?? []));
     pageToken = j.nextPageToken ?? "";
@@ -194,9 +196,9 @@ async function listFiles(q) {
 const findFile = async (name) => (await listFiles(`name='${name.replace(/'/g, "\\'")}'`))[0] ?? null;
 
 /** 작은 파일 올리기(만들기/바꾸기) */
-async function putSmall(name, body, mime, appProperties, existingId) {
+async function putSmall(name, body, mime, appProperties, existingId, parent = "appDataFolder") {
   const boundary = `aether${crypto.randomBytes(8).toString("hex")}`;
-  const meta = existingId ? { appProperties } : { name, parents: ["appDataFolder"], appProperties };
+  const meta = existingId ? { appProperties } : { name, parents: [parent], appProperties };
   const head = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`;
   const data = Buffer.concat([Buffer.from(head), Buffer.isBuffer(body) ? body : Buffer.from(body), Buffer.from(`\r\n--${boundary}--`)]);
   await drive(`${UPLOAD}${existingId ? `/${existingId}` : ""}?uploadType=multipart`, {
@@ -207,12 +209,12 @@ async function putSmall(name, body, mime, appProperties, existingId) {
 }
 
 /** 큰 파일 올리기(이어 올리기 방식, 파일을 조금씩 읽어 보냄) */
-async function putLarge(name, file, appProperties, existingId, onProgress) {
+async function putLarge(name, file, appProperties, existingId, onProgress, mime = "application/zip", parent = "appDataFolder") {
   const size = fs.statSync(file).size;
-  const meta = existingId ? { appProperties } : { name, parents: ["appDataFolder"], appProperties };
+  const meta = existingId ? { appProperties } : { name, parents: [parent], appProperties };
   const start = await drive(`${UPLOAD}${existingId ? `/${existingId}` : ""}?uploadType=resumable`, {
     method: existingId ? "PATCH" : "POST",
-    headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "application/zip", "X-Upload-Content-Length": String(size) },
+    headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": mime, "X-Upload-Content-Length": String(size) },
     body: JSON.stringify(meta),
   });
   const session = start.headers.get("location");
@@ -358,7 +360,8 @@ export async function syncNow() {
       const body = JSON.stringify(next);
       const prev = remote.keys || remote.files ? JSON.stringify({ ...remote, updatedAt: next.updatedAt, device: next.device }) : "";
       if (body !== prev) await putSmall(STATE_NAME, body, "application/json", { kind: "state" }, remoteFile?.id);
-      writeMeta({ ...meta, lastSync: Date.now() });
+      writeMeta({ ...readMeta(), keyTimes: meta.keyTimes, lastSync: Date.now() });
+      await publishMobile(); // 8-2: 휴대폰 앱이 볼 요약·완성 영상(실패해도 동기화는 성공으로)
       setStatus({ syncing: false, lastSync: Date.now(), error: "" });
       if (changedLocal) ctx.notify({ ...status, changed: true });
     } catch (e) {
@@ -377,6 +380,65 @@ export function schedule(ms = 4000) {
   if (!readAuth()) return;
   clearTimeout(timer);
   timer = setTimeout(() => void syncNow(), ms);
+}
+
+// ── 8-2 휴대폰 앱(AetherCut 모바일)용: 내 드라이브 "AetherCut 휴대폰용" 폴더에 프로젝트 요약(mobile-index.json) + 완성 영상
+// 휴대폰은 같은 구글 클라우드 프로젝트의 다른 로그인(기기 코드 방식, drive.file)으로 이 폴더를 읽는다.
+// 영상은 다시 렌더해서 바뀐 것만 다시 올린다. 폴더는 사용자 드라이브에 보인다(휴대폰 드라이브 앱으로도 열 수 있음).
+const MOBILE_INDEX = "mobile-index.json";
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+const mobileVideoName = (folder) => `${folder}.mp4`;
+let publishing = false;
+async function mobileFolder() {
+  const q = `name='${MOBILE_FOLDER}' and mimeType='${FOLDER_MIME}' and trashed=false`;
+  const have = (await listFiles(q, "drive"))[0];
+  if (have) return have.id;
+  const res = await drive(`${DRIVE}?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: MOBILE_FOLDER, mimeType: FOLDER_MIME }) });
+  return (await res.json()).id;
+}
+async function publishMobile() {
+  if (publishing || !ctx?.mobileSummaries) return;
+  await token();
+  if (!access?.scope?.includes("drive.file")) {
+    if (status.mobile !== "relogin") setStatus({ mobile: "relogin" }); // 휴대폰 앱이 생기기 전에 로그인한 경우: 한 번 다시 로그인
+    return;
+  }
+  publishing = true;
+  try {
+    const parent = await mobileFolder();
+    const summaries = ctx.mobileSummaries(); // [{ folder, ..., finalFile(절대 경로) | null, finalAt }]
+    const remote = await listFiles(`'${parent}' in parents and trashed=false`, "drive");
+    const byName = new Map(remote.map((f) => [f.name, f]));
+    const projects = [];
+    for (const { finalFile, ...sum } of summaries) {
+      let video = null;
+      if (finalFile && fs.existsSync(finalFile)) {
+        const name = mobileVideoName(sum.folder);
+        const have = byName.get(name);
+        const at = String(sum.finalAt);
+        let id = have?.id;
+        if (!have || have.appProperties?.finalAt !== at) {
+          await putLarge(name, finalFile, { kind: "mobile-video", finalAt: at }, have?.id, undefined, "video/mp4", parent);
+          id = (await listFiles(`'${parent}' in parents and name='${name.replace(/'/g, "\\'")}' and trashed=false`, "drive"))[0]?.id;
+        }
+        video = id ? { id, size: fs.statSync(finalFile).size } : null;
+      }
+      projects.push({ ...sum, video });
+    }
+    // 이 Mac에서 지운 프로젝트의 영상은 폴더에서도 지운다
+    const keep = new Set(summaries.map((x) => mobileVideoName(x.folder)));
+    for (const f of remote) if (f.name.endsWith(".mp4") && !keep.has(f.name)) await drive(`${DRIVE}/${f.id}`, { method: "DELETE" }).catch(() => {});
+    const body = JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), device: os.hostname(), projects });
+    const idx = byName.get(MOBILE_INDEX);
+    const prev = idx ? (await download(idx.id)).toString("utf8") : "";
+    const same = prev && JSON.stringify({ ...JSON.parse(prev), updatedAt: "" }) === JSON.stringify({ ...JSON.parse(body), updatedAt: "" });
+    if (!same) await putSmall(MOBILE_INDEX, body, "application/json", { kind: "mobile-index" }, idx?.id, parent);
+    if (status.mobile) setStatus({ mobile: "" });
+  } catch (e) {
+    setStatus({ mobile: `휴대폰용 폴더 올리기 실패: ${e.message}` });
+  } finally {
+    publishing = false;
+  }
 }
 
 // ── 프로젝트 올리기·받기(영상 포함, 다시 만들 수 있는 손질본·임시 파일은 뺌)
