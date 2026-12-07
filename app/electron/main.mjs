@@ -203,6 +203,7 @@ function loadProject(dir) {
   });
   return {
     dir, meta, script, storyboard, broll, narration, props, final, steps, music, mine, timeline, autoProps, assistant, refs, animPlan, bubbles, finalAt,
+    mix: final ? readJson(p("output", "mix.json")) : null, // 개선 #22 소리 미터
     upload: filled(upload) ? upload : null,
     research: filled(research) ? research : null,
   };

@@ -13,6 +13,8 @@ import { getBrowserExecutable } from "./browser.js";
 import { readOverlays } from "./bubble.js";
 import { aacEncoder, ffDir, ffmpeg, isLgpl } from "./ffbin.js";
 import { ENGINE_DIR, WORKSPACE_DIR } from "./paths.js";
+import { finishAudio, platformOf } from "./mix.js";
+import { fitMusic } from "./musicsync.js";
 import { normalizeBgm, prepareBroll, type BrollJob } from "./prep.js";
 import type { SavedScript } from "./script.js";
 import { wrapSubtitle, type Storyboard } from "./storyboard.js";
@@ -29,6 +31,7 @@ async function renderComposition(
   id: string,
   inputProps: Record<string, unknown>,
   out: string,
+  finish?: (wav: string) => Promise<string>, // 개선 #22: 최종 소리 다듬기(플랫폼 기준 크기)
 ): Promise<void> {
   console.log("   영상 설계도를 준비하는 중…");
   const serveUrl = await bundle({
@@ -78,13 +81,22 @@ async function renderComposition(
   });
   if (fs.existsSync(audioTmp)) {
     const { bin, env } = ffmpeg();
+    let audio = audioTmp;
+    if (finish) {
+      try {
+        audio = await finish(audioTmp);
+      } catch (e) {
+        console.log(`   ⚠️ 소리 크기 맞추기를 못 해 원래 소리로 만듭니다: ${(e as Error).message.split("\n")[0]}`);
+      }
+    }
     await promisify(execFile)(
       bin,
-      ["-y", "-v", "error", "-i", videoTmp, "-i", audioTmp, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", aacEncoder(), "-b:a", "256k", "-movflags", "+faststart", "-shortest", out],
+      ["-y", "-v", "error", "-i", videoTmp, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", aacEncoder(), "-b:a", "256k", "-movflags", "+faststart", "-shortest", out],
       { env },
     );
     fs.rmSync(videoTmp, { force: true });
     fs.rmSync(audioTmp, { force: true });
+    if (audio !== audioTmp) fs.rmSync(audio, { force: true });
   } else fs.renameSync(videoTmp, out);
 }
 
@@ -231,7 +243,6 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
     });
     props.totalSeconds = board.cuts.at(-1)?.end ?? props.totalSeconds;
   }
-  if (props.bgm) props.bgm.src = await normalizeBgm(projectDir, props.bgm.src, props.totalSeconds);
   // 촬영본 원본 소리 살리기: 나레이션이 있으면 작게, 없으면 그대로. 배경음악은 원본 소리 아래로 낮춘다.
   const keepAudio = Boolean(meta.footage?.keepAudio);
   // 개선 #20: 0.25(약 -28 LUFS)는 휴대폰 스피커에서 거의 안 들려서 0.5(약 -22 LUFS, 말소리와 비슷하거나 조금 아래)로
@@ -244,6 +255,30 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
   // 4-2b: 자동 배치(직접 편집 전) 설계도를 남겨 앱의 "원래대로"에 쓰고, 직접 고친 컷·자막이 있으면 덮어쓴다
   const auto = JSON.parse(JSON.stringify(props)) as ShortProps;
   applyTimeline(projectDir, props, brollCuts(projectDir));
+  // 개선 #23: 곡 시작 위치 — 직접 정한 값이 있으면 그것, 없으면 조용한 인트로를 건너뛰고 컷 순간에 박자가 오도록 자동
+  if (props.bgm) {
+    const song = props.bgm.src;
+    const manual = meta.sound?.bgmStart;
+    let start = 0;
+    let auto = true;
+    if (typeof manual === "number" && Number.isFinite(manual) && manual >= 0) {
+      start = manual;
+      auto = false;
+      console.log(`   배경음악: 직접 정한 ${start.toFixed(2)}초부터`);
+    } else {
+      try {
+        const fit = await fitMusic(path.join(projectDir, song), props.totalSeconds, props.cuts.map((c) => c.start));
+        start = fit.start;
+        console.log(
+          `   배경음악 맞추기: 곡 ${start.toFixed(2)}초부터${fit.section ? "(곡이 커지는 부분 시작)" : ""} · 컷 ${fit.cutCount}곳 중 ${fit.beatHits}곳에서 박자와 맞음`,
+        );
+      } catch (e) {
+        console.log(`   (배경음악 자동 맞추기 실패, 처음부터 씁니다: ${(e as Error).message.split("\n")[0]})`);
+      }
+    }
+    props.bgm.src = await normalizeBgm(projectDir, song, props.totalSeconds, start);
+    Object.assign(props.bgm, { song, start, auto });
+  }
   console.log("1/3 배경 영상 손질하기 (처음 한 번만 오래 걸림)");
   const jobs: BrollJob[] = props.cuts.map((c) => ({ id: c.index, cut: c.cut ?? c.index, seconds: c.end - c.start, from: c.from }));
   const broll = await prepareBroll(projectDir, jobs, { keepAudio });
@@ -267,7 +302,8 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
 
   console.log("2/3 조립하고 렌더하기");
   const out = path.join(projectDir, "output", "final.mp4");
-  await renderComposition(projectDir, "Short", props as unknown as Record<string, unknown>, out);
+  const platform = platformOf(meta.sound?.platform);
+  await renderComposition(projectDir, "Short", props as unknown as Record<string, unknown>, out, (wav) => finishAudio(projectDir, props, wav, platform));
   // 앱 타임라인이 실제로 렌더된 컷·자막 시간을 그대로 보여 주도록 설계도를 함께 남긴다.
   fs.writeFileSync(path.join(projectDir, "output", "final.props.json"), JSON.stringify(props, null, 2) + "\n");
   fs.writeFileSync(path.join(projectDir, "output", "auto.props.json"), JSON.stringify(auto, null, 2) + "\n");

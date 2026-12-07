@@ -18,6 +18,7 @@ import { generateStoryboard } from "./storyboard.js";
 import { BUILTIN_IDS, describeTemplate, listTemplates, loadTemplate, parseTemplate, projectTemplate, saveTemplate, templateFile } from "./template.js";
 import { makeTemplate } from "./template-make.js";
 import { makeUploadPackage } from "./upload.js";
+import { PLATFORMS, type Platform } from "./mix.js";
 import { deleteClip, importFootage, placeFootage, readClips, removeFootage } from "./footage.js";
 import { makeFromFootage } from "./footage-make.js";
 import { listGoogleVoices, previewGoogleVoice } from "./tts-google.js";
@@ -115,6 +116,31 @@ async function main() {
     case "sound": {
       // 개선 #1: 프로젝트마다 넣을 소리를 따로 켜고 끈다. 예: sound "육아템 추천" bgm off
       const [name, kind, onoff] = rest;
+      if (name && kind === "bgm-start") {
+        // 개선 #23: 곡 시작 위치(초) 또는 auto. 예: sound "아라 vlog" bgm-start 12.4
+        const file = path.join(findProject(name), "project.json");
+        const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+        const v = Number(onoff);
+        if (onoff !== "auto" && !(Number.isFinite(v) && v >= 0 && v < 3600)) throw new Error("예: sound 프로젝트 bgm-start 12.4|auto");
+        const sound = { ...(meta.sound ?? {}) };
+        if (onoff === "auto") delete sound.bgmStart;
+        else sound.bgmStart = Math.round(v * 100) / 100;
+        meta.sound = sound;
+        fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
+        console.log(onoff === "auto" ? "✅ 배경음악 시작 위치를 자동(박자 맞춤)으로 정했습니다." : `✅ 배경음악을 곡의 ${sound.bgmStart}초부터 씁니다.`);
+        return;
+      }
+      if (name && kind === "platform") {
+        // 개선 #22: 올릴 곳(최종 소리 크기 기준). 예: sound "아라 vlog" platform reels
+        if (!["youtube", "reels", "tiktok", "all"].includes(onoff ?? "")) throw new Error("예: sound 프로젝트 platform youtube|reels|tiktok|all");
+        const file = path.join(findProject(name), "project.json");
+        const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+        meta.sound = { ...(meta.sound ?? {}), platform: onoff };
+        fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
+        const t = PLATFORMS[onoff as Platform];
+        console.log(`✅ ${t.label} 기준(${t.lufs} LUFS · 최고 ${t.tp} dBTP)으로 소리를 맞춥니다. 다시 렌더하면 반영됩니다.`);
+        return;
+      }
       if (name && kind === "bgm-volume") {
         // 개선 #21: 배경음악 크기(기본 대비 %). 예: sound "아라 vlog" bgm-volume 150
         const pct = Math.round(Number(onoff));

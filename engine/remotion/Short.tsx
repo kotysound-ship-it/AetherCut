@@ -51,7 +51,7 @@ export type ShortLine = {
   voiceSec?: number; // 목소리(또는 읽는 시간) 길이. 앱 타임라인이 자막을 이보다 짧게 줄이지 못하게 쓴다
 };
 export type Title = { main: string; sub: string; tag?: string }; // tag: "Vlog" 같은 영문 장식 글자
-export type Bgm = { src: string; volume: number };
+export type Bgm = { src: string; volume: number; song?: string; start?: number; auto?: boolean }; // song·start: 원곡과 시작 위치(앱 타임라인 표시용)
 
 export type ShortProps = {
   totalSeconds: number;

@@ -96,20 +96,21 @@ export async function prepareBroll(
  * 영상에 쓰이는 구간이 방송 기준 크기(-16 LUFS, 소리 크기 단위)가 되도록 맞춘 사본 audio/bgm-norm.m4a 를 만든다.
  * 두 번에 나눠(측정 → 일정하게 키우기/줄이기) 곡의 강약은 그대로 둔다. 같은 곡이면 다시 만들지 않는다.
  */
-export async function normalizeBgm(projectDir: string, rel: string, seconds: number): Promise<string> {
+export async function normalizeBgm(projectDir: string, rel: string, seconds: number, start = 0): Promise<string> {
   const src = path.join(projectDir, rel);
   const outRel = path.join("audio", "bgm-norm.m4a"); // LGPL 빌드엔 MP3 인코더가 없어 AAC(m4a)로 만든다
   const out = path.join(projectDir, outRel);
   const stampFile = path.join(projectDir, "audio", "bgm-norm.json");
   const st = fs.statSync(src);
-  const stamp = { from: path.basename(rel), size: st.size, mtimeMs: Math.round(st.mtimeMs), seconds: Math.ceil(seconds) };
+  const stamp = { from: path.basename(rel), size: st.size, mtimeMs: Math.round(st.mtimeMs), seconds: Math.ceil(seconds), start }; // 개선 #23: 곡 시작 위치
   if (fs.existsSync(out) && fs.existsSync(stampFile) && fs.readFileSync(stampFile, "utf8") === JSON.stringify(stamp)) {
     return outRel;
   }
   const { bin, env } = ffmpeg();
   const target = "I=-16:TP=-1.5:LRA=11";
   // 1) 측정: 영상에 실제로 쓰이는 앞부분만(곡 앞부분이 조용한 경우가 많다). 곡이 더 짧으면 반복 재생되므로 전체.
-  const measured = await run(bin, ["-hide_banner", "-t", String(Math.ceil(seconds)), "-i", src, "-af", `loudnorm=${target}:print_format=json`, "-f", "null", "-"], {
+  const seek = start > 0 ? ["-ss", start.toFixed(2)] : [];
+  const measured = await run(bin, ["-hide_banner", ...seek, "-t", String(Math.ceil(seconds)), "-i", src, "-af", `loudnorm=${target}:print_format=json`, "-f", "null", "-"], {
     env,
     maxBuffer: 1 << 24,
   });
@@ -118,7 +119,7 @@ export async function normalizeBgm(projectDir: string, rel: string, seconds: num
   const j = JSON.parse(m[0]);
   // 2) 측정값으로 일정하게 맞추기(linear)
   const af = `loudnorm=${target}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true`;
-  await run(bin, ["-y", "-v", "error", "-i", src, "-af", af, "-ar", "48000", "-c:a", aacEncoder(), "-b:a", "192k", out], { env });
+  await run(bin, ["-y", "-v", "error", ...seek, "-i", src, "-af", af, "-ar", "48000", "-c:a", aacEncoder(), "-b:a", "192k", out], { env });
   fs.writeFileSync(stampFile, JSON.stringify(stamp));
   console.log(`   배경음악 크기 맞춤: ${Number(j.input_i).toFixed(1)} → -16 LUFS`);
   return outRel;

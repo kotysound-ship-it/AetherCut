@@ -40,13 +40,17 @@ function loadPeaks(dir: string, rel: string) {
  * 소리 파형: 0.01초 단위 크기 값을 블록 폭에 맞춰 위아래 대칭 막대로 그린다.
  * 화면 1px 마다 그 구간의 가장 큰 값을 써서 말소리 시작·끝(편집점)이 잘 보이게 한다.
  */
-function Wave({ dir, src, width, seconds, color }: { dir: string; src: string; width: number; seconds: number; color: string }) {
+function Wave({ dir, src, width, seconds, color, offset = 0, onPeaks }: { dir: string; src: string; width: number; seconds: number; color: string; offset?: number; onPeaks?: (seconds: number) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [peaks, setPeaks] = useState<number[] | null>(null);
   useEffect(() => {
     let live = true;
     loadPeaks(dir, src)
-      .then((p) => live && setPeaks(p))
+      .then((p) => {
+        if (!live) return;
+        setPeaks(p);
+        onPeaks?.(p.length / 100);
+      })
       .catch(() => live && setPeaks([]));
     return () => {
       live = false;
@@ -67,7 +71,7 @@ function Wave({ dir, src, width, seconds, color }: { dir: string; src: string; w
     const mid = h / 2;
     const perPx = (seconds * 100) / w; // 화면 1px 에 들어가는 파형 값 개수
     for (let x = 0; x < w; x++) {
-      const a = Math.floor(x * perPx);
+      const a = Math.floor(offset * 100 + x * perPx); // offset: 곡의 몇 초부터 보여 줄지(배경음악)
       const b = Math.max(a + 1, Math.floor((x + 1) * perPx));
       let m = 0;
       for (let i = a; i < b && i < peaks.length; i++) m = Math.max(m, peaks[i]!);
@@ -75,11 +79,11 @@ function Wave({ dir, src, width, seconds, color }: { dir: string; src: string; w
       const bar = Math.max(0.6, Math.pow(m, 0.7) * (h - 4) * 0.5);
       g.fillRect(x, mid - bar, 1, bar * 2);
     }
-  }, [peaks, width, seconds, color]);
+  }, [peaks, width, seconds, color, offset]);
   return <canvas ref={ref} className="wave" style={{ width }} />;
 }
 
-type Sel = { kind: "clip" | "line"; i: number } | null;
+type Sel = { kind: "clip" | "line" | "music"; i: number } | null;
 type Drag = { kind: "clip" | "edge" | "line" | "lineEnd"; i: number; x0: number; t0: number; base: Edit; moved: boolean };
 
 /**
@@ -104,6 +108,16 @@ export function Timeline({ project, time, onSeek, onSelectCut }: Props) {
     const t = project.timeline;
     return t && base && sameBase(t.base, base) ? { clips: t.clips, lines: t.lines } : rendered;
   }, [project.timeline, base, rendered]);
+
+  // 개선 #23: 배경음악 시작 위치(곡의 몇 초부터). 끌어서 바꾸고 [렌더해서 반영]
+  const bgmSong = props.bgm?.song ?? null;
+  const bgmStart0 = props.bgm?.start ?? 0;
+  const [musicStart, setMusicStart] = useState(bgmStart0);
+  const [songLen, setSongLen] = useState(0);
+  useEffect(() => setMusicStart(bgmStart0), [bgmStart0]);
+  const musicDrag = useRef<{ x0: number; s0: number } | null>(null);
+  const musicChanged = Math.abs(musicStart - bgmStart0) > 0.02;
+  const clampMusic = useCallback((v: number) => Math.max(0, Math.min(Math.max(0, songLen - 1), Math.round(v * 100) / 100)), [songLen]);
 
   const [edit, setEdit] = useState<Edit>(initial);
   const [past, setPast] = useState<Edit[]>([]);
@@ -277,6 +291,28 @@ export function Timeline({ project, time, onSeek, onSelectCut }: Props) {
     };
   }, [timeAt, total, picks, props, apply, onSeek, onSelectCut]);
 
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const d = musicDrag.current;
+      if (!d) return;
+      setMusicStart(clampMusic(d.s0 - (e.clientX - d.x0) / pps)); // 오른쪽으로 끌면 곡의 앞부분이 나온다
+    };
+    const up = () => {
+      musicDrag.current = null;
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+  }, [pps, clampMusic]);
+  const renderMusic = async (value: number | "auto") => {
+    if (!(await engine.start(["sound", dir, "bgm-start", value === "auto" ? "auto" : value.toFixed(2)], value === "auto" ? "배경음악 자동 맞춤" : `배경음악 ${value.toFixed(2)}초부터`))) return;
+    await save();
+    void engine.start(["render", dir], "영상 렌더 · 배경음악 위치 반영");
+  };
+
   // 원본에서 쓸 부분(슬라이더): 끄는 동안은 바로 바꾸고, 놓을 때 되돌리기 한 번으로 남긴다
   const sliderBase = useRef<Edit | null>(null);
 
@@ -384,6 +420,32 @@ export function Timeline({ project, time, onSeek, onSelectCut }: Props) {
               sliderBase.current = null;
             }}
           />
+        ) : sel?.kind === "music" && props.bgm ? (
+          <div className="insp music-insp">
+            <b>배경음악</b>
+            <span>
+              곡의 <b>{musicStart.toFixed(2)}초</b>부터{songLen ? ` / 전체 ${sec(songLen)}` : ""}
+              {!musicChanged ? (props.bgm.auto === false ? " · 직접 정함" : " · 자동(곡이 커지는 부분 · 컷에 박자 맞춤)") : " · 바꿈(렌더 전)"}
+            </span>
+            <button className="btn sm" disabled={locked} onClick={() => setMusicStart(clampMusic(musicStart - 1))} title="곡을 1초 앞에서 시작">
+              −1초
+            </button>
+            <button className="btn sm" disabled={locked} onClick={() => setMusicStart(clampMusic(musicStart - 0.1))}>
+              −0.1
+            </button>
+            <button className="btn sm" disabled={locked} onClick={() => setMusicStart(clampMusic(musicStart + 0.1))}>
+              +0.1
+            </button>
+            <button className="btn sm" disabled={locked} onClick={() => setMusicStart(clampMusic(musicStart + 1))} title="곡을 1초 뒤에서 시작">
+              +1초
+            </button>
+            <button className="btn sm" disabled={engine.busy} onClick={() => void renderMusic("auto")} title="조용한 인트로를 건너뛰고 컷이 바뀌는 순간에 박자가 오도록 자동으로 맞춰 다시 렌더">
+              자동 맞춤
+            </button>
+            <button className="btn sm primary" disabled={engine.busy || !musicChanged} onClick={() => void renderMusic(musicStart)}>
+              이 위치로 렌더
+            </button>
+          </div>
         ) : selLine && sel ? (
           <LineInspector
             key={`${sel.i}-${selLine.subtitle.join("/")}`}
@@ -481,9 +543,25 @@ export function Timeline({ project, time, onSeek, onSelectCut }: Props) {
             </div>
             <div className="trk music">
               {props.bgm ? (
-                <div className="clip" style={{ left: 0, width: total * pps }}>
-                  <Wave dir={dir} src={props.bgm.src} width={total * pps} seconds={total} color="#e9c77b" />
-                  <span className="clip-tag">{meta.bgm?.title ?? "배경음악"}</span>
+                <div
+                  className={`clip ${sel?.kind === "music" ? "sel" : ""} ${locked || !bgmSong ? "" : "grab"}`}
+                  style={{ left: 0, width: total * pps }}
+                  title={bgmSong ? "끌어서 곡의 어느 부분을 쓸지 고르기 · 눌러서 자세히" : "한 번 다시 렌더하면 음악 위치를 고칠 수 있어요"}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    setSel({ kind: "music", i: 0 });
+                    if (!locked && bgmSong) musicDrag.current = { x0: e.clientX, s0: musicStart };
+                  }}
+                >
+                  {bgmSong ? (
+                    <Wave dir={dir} src={bgmSong} width={total * pps} seconds={total} offset={musicStart} color="#e9c77b" onPeaks={setSongLen} />
+                  ) : (
+                    <Wave dir={dir} src={props.bgm.src} width={total * pps} seconds={total} color="#e9c77b" />
+                  )}
+                  <span className="clip-tag">
+                    {meta.bgm?.title ?? "배경음악"} · {musicStart.toFixed(1)}초부터
+                  </span>
                 </div>
               ) : (
                 <div className="trk-empty">배경음악 없음</div>

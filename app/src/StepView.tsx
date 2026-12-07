@@ -1,7 +1,7 @@
 import { RefDrop } from "./RefDrop";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AskRow, useEngine } from "./engine";
-import { ANIM_MODELS, media, sec, type AnimModel, type GoogleVoice, type Project, type ResearchCandidate, type ScriptLine, type TemplateInfo, type TypecastVoice } from "./types";
+import { ANIM_MODELS, PLATFORMS, media, sec, type MixLevel, type Platform, type AnimModel, type GoogleVoice, type Project, type ResearchCandidate, type ScriptLine, type TemplateInfo, type TypecastVoice } from "./types";
 
 type Props = { stepKey: string; project: Project; selectedCut: number | null; onSelectCut: (index: number) => void; onScriptShown?: (i: number) => void };
 
@@ -913,6 +913,7 @@ function EditView({ project }: { project: Project }) {
           {project.final ? "다시 렌더" : "렌더 시작"}
         </button>
       </Section>
+      <SoundMeter project={project} />
       <BgmVolume project={project} />
       {project.props ? (
         <div className="facts-grid">
@@ -934,6 +935,92 @@ function EditView({ project }: { project: Project }) {
         </div>
       ) : null}
     </>
+  );
+}
+
+/** 개선 #22: 소스별 소리 미터 + 업로드 플랫폼 기준 최종 크기 */
+const METER_MIN = -40; // 미터 왼쪽 끝(LUFS)
+const METER_MAX = 0;
+const pctOf = (v: number) => Math.max(0, Math.min(100, ((v - METER_MIN) / (METER_MAX - METER_MIN)) * 100));
+const SRC_COLOR: Record<string, string> = { voice: "#7fe3f0", bgm: "#e9c77b", original: "#9dbcff", final: "var(--accent)" };
+
+function Meter({ label, color, level, target, note }: { label: string; color: string; level: MixLevel; target?: { lufs: number; tp: number }; note?: string }) {
+  const v = level.lufs;
+  const max = Math.max(1, level.levels.length);
+  return (
+    <div className="meter">
+      <div className="meter-head">
+        <span className="meter-dot" style={{ background: color }} />
+        <b>{label}</b>
+        <span className="meter-num">{v === null ? "소리 없음" : `${v.toFixed(1)} LUFS`}</span>
+        <span className="meter-peak">{level.peak === null ? "" : `최고 ${level.peak.toFixed(1)} dBTP`}</span>
+        {note ? <span className="meter-note">{note}</span> : null}
+      </div>
+      <div className="meter-bar">
+        {target ? <i className="meter-target" style={{ left: `${pctOf(target.lufs - 1)}%`, width: `${pctOf(target.lufs + 1) - pctOf(target.lufs - 1)}%` }} title={`목표 ${target.lufs} LUFS`} /> : null}
+        {v !== null ? <span className="meter-fill" style={{ width: `${pctOf(v)}%`, background: color }} /> : null}
+        {level.peak !== null ? <i className="meter-pk" style={{ left: `${pctOf(level.peak)}%` }} /> : null}
+      </div>
+      <svg className="meter-spark" viewBox={`0 0 ${max} 20`} preserveAspectRatio="none" aria-hidden>
+        <polyline fill="none" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" points={level.levels.map((x, i) => `${i},${20 - (pctOf(x) / 100) * 20}`).join(" ")} />
+      </svg>
+    </div>
+  );
+}
+
+function SoundMeter({ project }: { project: Project }) {
+  const { start, busy } = useEngine();
+  const mix = project.mix;
+  const platform: Platform = project.meta.sound?.platform ?? "youtube";
+  const t = PLATFORMS[platform];
+  const stale = mix && mix.platform !== platform;
+  return (
+    <Section
+      title="소리 미터 · 업로드 기준 맞추기"
+      note={`렌더할 때 소리를 ${t.label} 기준(${t.lufs} LUFS · 최고 ${t.tp} dBTP)에 맞춰요. 너무 크면 플랫폼이 줄이고, 너무 작으면 다른 영상보다 작게 들려요. 소스별 크기는 최종 영상에서 들리는 크기예요.`}
+      right={<Free />}
+    >
+      <div className="btn-row">
+        <span className="dim">올릴 곳</span>
+        {(Object.keys(PLATFORMS) as Platform[]).map((k) => (
+          <button
+            key={k}
+            className={`btn sm ${k === platform ? "primary" : "ghost"}`}
+            disabled={busy}
+            title={`${PLATFORMS[k].lufs} LUFS · 최고 ${PLATFORMS[k].tp} dBTP`}
+            onClick={() => k !== platform && void start(["sound", project.dir, "platform", k], `올릴 곳: ${PLATFORMS[k].label}`)}
+          >
+            {PLATFORMS[k].label} {PLATFORMS[k].lufs}
+          </button>
+        ))}
+        {stale ? (
+          <button className="btn sm primary" disabled={busy || Boolean(blockerOf("edit", project))} onClick={() => void start(["render", project.dir], "영상 렌더 · 소리 기준 반영")}>
+            이 기준으로 다시 렌더
+          </button>
+        ) : null}
+      </div>
+      {mix ? (
+        <div className="meters">
+          {mix.sources.map((s) => (
+            <Meter key={s.key} label={s.label} color={SRC_COLOR[s.key]!} level={s} />
+          ))}
+          <Meter
+            label="최종 (영상에 들어간 소리)"
+            color={SRC_COLOR.final!}
+            level={mix.after}
+            target={mix.target}
+            note={mix.before.lufs !== null ? `맞추기 전 ${mix.before.lufs.toFixed(1)} → ${mix.gainDb >= 0 ? "+" : ""}${mix.gainDb.toFixed(1)}dB` : undefined}
+          />
+          <p className="sect-note">
+            초록 칸 = {PLATFORMS[mix.platform].label} 목표({mix.target.lufs} LUFS) · 흰 선 = 가장 큰 순간 · 아래 선 = 시간에 따른 크기.
+            {mix.sources.length > 1 ? " 소스끼리 너무 차이 나면 '배경음악 크기'로 조절하세요(말소리보다 음악이 4~8 작으면 듣기 편해요)." : ""}
+            {stale ? " 올릴 곳을 바꿨어요 — 다시 렌더하면 새 기준으로 맞춰요." : ""}
+          </p>
+        </div>
+      ) : (
+        <p className="sect-note">한 번 렌더하면 소스별 소리 크기가 여기에 나와요.</p>
+      )}
+    </Section>
   );
 }
 

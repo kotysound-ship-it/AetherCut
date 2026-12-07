@@ -34,7 +34,7 @@ export type RenderedProps = {
   totalSeconds: number;
   cuts: RenderedCut[];
   lines: RenderedLine[];
-  bgm: { src: string; volume: number } | null;
+  bgm: { src: string; volume: number; song?: string; start?: number; auto?: boolean } | null;
   style: { name: string };
 };
 
@@ -49,7 +49,7 @@ export type Project = {
     bgm?: { title: string; credit: string };
     voice?: { name: string; provider?: string; id?: string; settings?: { speed: number } };
     look?: { voice?: boolean; preset?: string };
-    sound?: { bgm?: boolean; bgmVolume?: number };
+    sound?: { bgm?: boolean; bgmVolume?: number; platform?: Platform; bgmStart?: number };
     footage?: { keepAudio?: boolean };
     skipped?: { reference?: boolean };
     anim3d?: boolean; // 영상 전체를 AI 3D 애니메이션으로
@@ -68,6 +68,7 @@ export type Project = {
   mine: Clip[];
   timeline: TimelineEdit | null;
   autoProps: RenderedProps | null; // 직접 편집 전 자동 배치(원래대로)
+  mix?: MixReport | null; // 개선 #22 소리 미터(렌더할 때 잼)
   assistant: AssistTurn[]; // 4-4 AI 도우미 대화(assistant.jsonl)
   refs: { name: string; rel: string }[]; // 첨부한 참고 이미지(AI 3D·AI 도우미)
   animPlan: { summary: string; characters: string[] } | null;
@@ -172,3 +173,22 @@ export const media = (dir: string, rel: string) =>
   `aether-media://project/${encodeURIComponent(dir)}/${rel.split("/").map(encodeURIComponent).join("/")}`;
 
 export const sec = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+
+/** 개선 #22: 업로드 플랫폼별 최종 소리 크기(engine/src/mix.ts 와 같은 값) */
+export const PLATFORMS = {
+  youtube: { label: "유튜브 쇼츠", lufs: -14, tp: -1 },
+  reels: { label: "인스타 릴스", lufs: -12, tp: -1 },
+  tiktok: { label: "틱톡", lufs: -12, tp: -1 },
+  all: { label: "여러 곳 함께", lufs: -14, tp: -1 },
+} as const;
+export type Platform = keyof typeof PLATFORMS;
+export type MixLevel = { lufs: number | null; peak: number | null; levels: number[] };
+export type MixReport = {
+  at: string;
+  platform: Platform;
+  target: { lufs: number; tp: number };
+  sources: ({ key: "voice" | "bgm" | "original"; label: string } & MixLevel)[];
+  before: MixLevel;
+  after: MixLevel;
+  gainDb: number;
+};
