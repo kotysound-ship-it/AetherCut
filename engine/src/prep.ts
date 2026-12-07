@@ -7,6 +7,25 @@ import { aacEncoder, ffmpeg } from "./ffbin.js";
 
 const run = promisify(execFile);
 
+/** 아이폰 HDR(HLG·PQ, bt2020) 촬영본인지. 렌더 엔진(LGPL 빌드)에 HDR 변환 필터가 없어 그대로 두면 "Filter not found"로 렌더가 멈춘다 */
+const hdrCache = new Map<string, boolean>();
+async function isHdr(file: string): Promise<boolean> {
+  if (hdrCache.has(file)) return hdrCache.get(file)!;
+  let hdr = false;
+  try {
+    const { bin, env } = ffmpeg("ffprobe");
+    const { stdout } = await run(bin, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer,color_primaries", "-of", "default=nw=1:nk=1", file], { env });
+    hdr = /arib-std-b67|smpte2084|bt2020/.test(stdout);
+  } catch {
+    hdr = false;
+  }
+  hdrCache.set(file, hdr);
+  return hdr;
+}
+// HDR → 보통 화면(bt709 SDR). HLG는 아래쪽 밝기가 보통 화면과 거의 같아 감마만 맞춰도 자연스럽다(하이라이트만 조금 눌림)
+const TO_SDR = "colorspace=all=bt709:iall=bt2020:itrc=bt2020-10:format=yuv420p:fast=1";
+const SDR_TAGS = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
+
 /** 손질할 조각 하나: id = 완성 영상의 컷 번호, cut = 어느 컷의 영상(broll.json)을 쓰는지, from = 원본 시작 위치(초, 없으면 자동) */
 export type BrollJob = { id: number; cut: number; seconds: number; from?: number };
 
@@ -41,7 +60,8 @@ export async function prepareBroll(
     const want = job.from ?? pick.from;
     const skip = loop ? 0 : want !== undefined ? Math.max(0, Math.min(want, pick.duration - need)) : Math.max(0, (pick.duration - need) / 2);
     const sound = Boolean(opts.keepAudio && pick.provider === "mine");
-    const name = `cut-${String(job.cut).padStart(2, "0")}_${pick.provider}-${pick.sourceId}_${need.toFixed(2)}s${skip ? `_from${skip.toFixed(job.from !== undefined ? 2 : 1)}` : ""}${sound ? "_a" : ""}.mp4`;
+    const hdr = await isHdr(path.join(projectDir, pick.file));
+    const name = `cut-${String(job.cut).padStart(2, "0")}_${pick.provider}-${pick.sourceId}_${need.toFixed(2)}s${skip ? `_from${skip.toFixed(job.from !== undefined ? 2 : 1)}` : ""}${sound ? "_a" : ""}${hdr ? "_sdr" : ""}.mp4`;
     const rel = path.join("assets", "broll-1080", name);
     const out = path.join(projectDir, rel);
     if (!fs.existsSync(out)) {
@@ -55,7 +75,8 @@ export async function prepareBroll(
           ...(skip ? ["-ss", skip.toFixed(2)] : []),
           "-i", path.join(projectDir, pick.file),
           "-t", need.toFixed(2),
-          "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920",
+          "-vf", `${hdr ? `${TO_SDR},` : ""}scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920`,
+          ...(hdr ? SDR_TAGS : []),
           ...(sound ? ["-c:a", aacEncoder(), "-b:a", "160k", "-ac", "2"] : ["-an"]),
           "-c:v", "h264_videotoolbox", "-b:v", "8M",
           tmp,
