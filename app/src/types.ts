@@ -49,7 +49,7 @@ export type Project = {
     bgm?: { title: string; credit: string };
     voice?: { name: string; provider?: string; id?: string; settings?: { speed: number } };
     look?: { voice?: boolean; preset?: string };
-    sound?: { bgm?: boolean };
+    sound?: { bgm?: boolean; bgmVolume?: number };
     footage?: { keepAudio?: boolean };
     skipped?: { reference?: boolean };
     anim3d?: boolean; // 영상 전체를 AI 3D 애니메이션으로

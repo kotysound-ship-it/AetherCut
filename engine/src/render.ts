@@ -236,6 +236,9 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
   const keepAudio = Boolean(meta.footage?.keepAudio);
   // 개선 #20: 0.25(약 -28 LUFS)는 휴대폰 스피커에서 거의 안 들려서 0.5(약 -22 LUFS, 말소리와 비슷하거나 조금 아래)로
   if (keepAudio && props.bgm && !voice) props.bgm.volume = Math.min(props.bgm.volume, 0.5);
+  // 개선 #21: 사용자가 정한 배경음악 크기(기본 대비 %). 1(원래 크기)을 넘기지는 않는다(소리 깨짐 방지)
+  const bgmPct = Number(meta.sound?.bgmVolume);
+  if (props.bgm && Number.isFinite(bgmPct) && bgmPct !== 100) props.bgm.volume = Math.min(1, Math.round(props.bgm.volume * bgmPct) / 100);
 
   fillEmptyCuts(projectDir, props.cuts);
   // 4-2b: 자동 배치(직접 편집 전) 설계도를 남겨 앱의 "원래대로"에 쓰고, 직접 고친 컷·자막이 있으면 덮어쓴다

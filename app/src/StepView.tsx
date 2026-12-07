@@ -913,6 +913,7 @@ function EditView({ project }: { project: Project }) {
           {project.final ? "다시 렌더" : "렌더 시작"}
         </button>
       </Section>
+      <BgmVolume project={project} />
       {project.props ? (
         <div className="facts-grid">
           <div className="fact">
@@ -933,6 +934,51 @@ function EditView({ project }: { project: Project }) {
         </div>
       ) : null}
     </>
+  );
+}
+
+/** 개선 #21: 배경음악 크기 조절(기본 대비 %) → 다시 렌더(무료) */
+function BgmVolume({ project }: { project: Project }) {
+  const { start, busy } = useEngine();
+  const saved = project.meta.sound?.bgmVolume ?? 100;
+  const [pct, setPct] = useState(saved);
+  useEffect(() => setPct(saved), [saved]);
+  if (project.meta.sound?.bgm === false || !project.meta.bgm) return null;
+  const voiceOn = project.meta.look?.voice !== false;
+  const original = Boolean(project.meta.footage?.keepAudio);
+  const base = voiceOn ? "나레이션 아래로 작게" : original ? "촬영본 소리보다 조금 작게" : "음악만 있어 원래 크기";
+  const atMax = project.props?.bgm ? project.props.bgm.volume >= 1 && pct >= saved : false;
+  return (
+    <Section title="배경음악 크기" note={`100% = 기본(${base}). 바꾼 뒤 [이 크기로 다시 렌더]를 누르면 영상에 반영돼요.`} right={<Free />}>
+      <div className="vol-row">
+        <span className="vol-icon" aria-hidden>
+          🔈
+        </span>
+        <input type="range" min={0} max={300} step={10} value={pct} disabled={busy} onChange={(e) => setPct(Number(e.target.value))} aria-label="배경음악 크기" />
+        <span className="vol-icon" aria-hidden>
+          🔊
+        </span>
+        <b className="vol-val">{pct === 0 ? "끔" : `${pct}%`}</b>
+      </div>
+      <div className="btn-row">
+        {[50, 100, 150, 200].map((v) => (
+          <button key={v} className={`btn sm ${pct === v ? "primary" : "ghost"}`} disabled={busy} onClick={() => setPct(v)}>
+            {v === 100 ? "기본" : `${v}%`}
+          </button>
+        ))}
+        <button
+          className="btn primary"
+          disabled={busy || Boolean(blockerOf("edit", project))}
+          onClick={async () => {
+            if (pct !== saved && !(await start(["sound", project.dir, "bgm-volume", String(pct)], `배경음악 크기 ${pct}%`))) return;
+            void start(["render", project.dir], "영상 렌더");
+          }}
+        >
+          이 크기로 다시 렌더
+        </button>
+      </div>
+      {atMax ? <p className="sect-note">이미 음악 원래 크기예요. 더 키워도 소리가 깨지지 않게 여기서 멈춰요.</p> : null}
+    </Section>
   );
 }
 

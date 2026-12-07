@@ -115,6 +115,17 @@ async function main() {
     case "sound": {
       // 개선 #1: 프로젝트마다 넣을 소리를 따로 켜고 끈다. 예: sound "육아템 추천" bgm off
       const [name, kind, onoff] = rest;
+      if (name && kind === "bgm-volume") {
+        // 개선 #21: 배경음악 크기(기본 대비 %). 예: sound "아라 vlog" bgm-volume 150
+        const pct = Math.round(Number(onoff));
+        if (!Number.isFinite(pct) || pct < 0 || pct > 300) throw new Error("예: sound 프로젝트 bgm-volume 0~300");
+        const file = path.join(findProject(name), "project.json");
+        const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+        meta.sound = { ...(meta.sound ?? {}), bgmVolume: pct };
+        fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
+        console.log(`✅ 배경음악 크기를 기본의 ${pct}%로 정했습니다. 다시 렌더하면 영상에 반영됩니다.`);
+        return;
+      }
       if (!name || !["voice", "bgm", "original"].includes(kind ?? "") || !["on", "off"].includes(onoff ?? "")) {
         throw new Error("예: sound 프로젝트 voice|bgm|original on|off");
       }
