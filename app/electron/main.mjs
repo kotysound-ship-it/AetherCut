@@ -8,6 +8,7 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { KEYS, engineEnv, importFromEnv, keyStatus, removeKey, setKey } from "./keys.mjs";
 import { applyUpdate, checkForUpdate, downloadUpdate, initUpdater, updateState } from "./updater.mjs";
+import { cloudProjects, deleteCloudProject, downloadProject, initSync, noteKeyChange, schedule, signIn, signOut, syncNow, syncStatus, uploadProject } from "./sync.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // 5-2: 설치한 앱(.app)에서는 엔진·FFmpeg가 앱 안(Resources)에 있고, 작업물·설정은 앱 밖
@@ -360,6 +361,7 @@ function runEngine(sender, args) {
   child.on("close", (code) => {
     if (job?.id === id) job = null;
     send("engine:done", { code: code ?? 1 });
+    schedule(); // 사용 기록·설정이 바뀌었을 수 있어 클라우드에도
   });
   child.on("error", (err) => send("engine:line", { line: `❌ 실행하지 못했습니다: ${err.message}`, stream: "err" }));
   return id;
@@ -440,13 +442,40 @@ app.whenReady().then(() => {
   ipcMain.handle("usage:month", () => monthSpendKrw());
   ipcMain.handle("usage:projects", () => projectSpend());
   ipcMain.handle("prompts:get", () => readJson(PROMPTS) ?? []);
-  ipcMain.handle("prompts:save", (_e, list) => savePrompts(list));
+  ipcMain.handle("prompts:save", (_e, list) => {
+    const r = savePrompts(list);
+    schedule();
+    return r;
+  });
   ipcMain.handle("settings:get", () => readSettings());
-  ipcMain.handle("settings:save", (_e, next) => saveSettings(next));
+  ipcMain.handle("settings:save", (_e, next) => {
+    const r = saveSettings(next);
+    schedule();
+    return r;
+  });
   ipcMain.handle("keys:status", () => keyStatus(ENV_FILE));
-  ipcMain.handle("keys:set", (_e, name, value) => setKey(String(name), value));
-  ipcMain.handle("keys:remove", (_e, name) => removeKey(String(name)));
-  ipcMain.handle("keys:import", () => importFromEnv(ENV_FILE));
+  ipcMain.handle("keys:set", (_e, name, value) => {
+    setKey(String(name), value);
+    noteKeyChange(String(name));
+  });
+  ipcMain.handle("keys:remove", (_e, name) => {
+    removeKey(String(name));
+    noteKeyChange(String(name));
+  });
+  ipcMain.handle("keys:import", () => {
+    const n = importFromEnv(ENV_FILE);
+    if (n) KEYS.forEach((k) => noteKeyChange(k.name));
+    return n;
+  });
+  // 6-1 구글 계정 동기화
+  ipcMain.handle("sync:status", () => syncStatus());
+  ipcMain.handle("sync:signin", () => signIn());
+  ipcMain.handle("sync:signout", () => signOut());
+  ipcMain.handle("sync:now", () => syncNow());
+  ipcMain.handle("cloud:list", () => cloudProjects());
+  ipcMain.handle("cloud:upload", (e, folder) => uploadProject(String(folder), (msg) => e.sender.send("cloud:progress", { folder, msg })));
+  ipcMain.handle("cloud:download", (e, id) => downloadProject(String(id), (msg) => e.sender.send("cloud:progress", { id, msg })));
+  ipcMain.handle("cloud:delete", (_e, id) => deleteCloudProject(String(id)));
   // 키 파일(.env)을 골라서 가져오기 — 설치한 앱은 개발 폴더의 .env 를 모르므로
   ipcMain.handle("keys:import-file", async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
@@ -567,6 +596,16 @@ app.whenReady().then(() => {
     return r.canceled ? [] : r.filePaths;
   });
   createWindow();
+  initSync({
+    root: ROOT,
+    workspace: WORKSPACE,
+    envFile: ENV_FILE,
+    notify: (st) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send("sync:state", st)),
+  });
+  app.on("browser-window-focus", () => {
+    const st = syncStatus();
+    if (st.signedIn && !st.syncing && Date.now() - (st.lastSync ?? 0) > 2 * 60_000) void syncNow(); // 다른 Mac에서 바꾼 것 받기
+  });
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

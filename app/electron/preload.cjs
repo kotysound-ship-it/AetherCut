@@ -54,4 +54,23 @@ contextBridge.exposeInMainWorld("aether", {
   pickImages: () => ipcRenderer.invoke("dialog:images"),
   addRefs: (dir, paths) => ipcRenderer.invoke("refs:add", dir, paths),
   removeRef: (dir, name) => ipcRenderer.invoke("refs:remove", dir, name),
+  // 6-1 구글 계정 동기화 · 클라우드 프로젝트
+  syncStatus: () => ipcRenderer.invoke("sync:status"),
+  signIn: () => ipcRenderer.invoke("sync:signin"),
+  signOut: () => ipcRenderer.invoke("sync:signout"),
+  syncNow: () => ipcRenderer.invoke("sync:now"),
+  onSync: (fn) => {
+    const h = (_e, st) => fn(st);
+    ipcRenderer.on("sync:state", h);
+    return () => ipcRenderer.removeListener("sync:state", h);
+  },
+  cloudList: () => ipcRenderer.invoke("cloud:list"),
+  cloudUpload: (folder) => ipcRenderer.invoke("cloud:upload", folder),
+  cloudDownload: (id) => ipcRenderer.invoke("cloud:download", id),
+  cloudDelete: (id) => ipcRenderer.invoke("cloud:delete", id),
+  onCloudProgress: (fn) => {
+    const h = (_e, p) => fn(p);
+    ipcRenderer.on("cloud:progress", h);
+    return () => ipcRenderer.removeListener("cloud:progress", h);
+  },
 });

@@ -38,6 +38,12 @@ C="$RES/engine/node_modules/@remotion/compositor-darwin-arm64"
 rm -f "$C/ffmpeg" "$C/ffprobe" "$C"/lib*.dylib
 mkdir -p "$RES/vendor"
 ditto "$FF" "$RES/vendor/ffmpeg-lgpl"
+# 6-1 구글 계정 동기화: 로그인용 앱 정보(데스크톱 앱 클라이언트)를 .env 에서 꺼내 앱 안에 넣는다(저장소에는 올리지 않음)
+node -e '
+const fs=require("fs"),{parseEnv}=require("util");
+let e={};try{e=parseEnv(fs.readFileSync(process.argv[1],"utf8"))}catch{}
+if(e.GOOGLE_OAUTH_CLIENT_ID&&e.GOOGLE_OAUTH_CLIENT_SECRET){fs.writeFileSync(process.argv[2],JSON.stringify({clientId:e.GOOGLE_OAUTH_CLIENT_ID,clientSecret:e.GOOGLE_OAUTH_CLIENT_SECRET})+"\n");console.log("   구글 로그인 설정 넣음")}
+else console.log("   ⚠️ .env 에 GOOGLE_OAUTH_CLIENT_ID/SECRET 이 없어 구글 로그인은 꺼진 채로 만듭니다");' "$ROOT/.env" "$RES/google-oauth.json"
 # 안전 확인: 앱 안에 GPL FFmpeg가 남아 있으면 멈춘다
 LEFT="$(find "$RES" -type f \( -name ffmpeg -o -name ffprobe -o -name 'libavcodec*' \) | grep -v "/vendor/ffmpeg-lgpl/" || true)"
 [ -z "$LEFT" ] || { echo "GPL FFmpeg가 남아 있습니다: $LEFT"; exit 1; }

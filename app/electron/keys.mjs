@@ -23,7 +23,7 @@ const NAMES = new Set(KEYS.map((k) => k.name));
 
 const file = () => path.join(app.getPath("userData"), "keys.bin");
 
-function readAll() {
+export function readAll() {
   if (!fs.existsSync(file()) || !safeStorage.isEncryptionAvailable()) return {};
   try {
     return JSON.parse(safeStorage.decryptString(fs.readFileSync(file())));
@@ -32,7 +32,7 @@ function readAll() {
   }
 }
 
-function writeAll(keys) {
+export function writeAll(keys) {
   if (!safeStorage.isEncryptionAvailable()) throw new Error("Mac 키체인을 쓸 수 없어 키를 저장하지 못했습니다.");
   fs.mkdirSync(path.dirname(file()), { recursive: true });
   fs.writeFileSync(file(), safeStorage.encryptString(JSON.stringify(keys)), { mode: 0o600 });

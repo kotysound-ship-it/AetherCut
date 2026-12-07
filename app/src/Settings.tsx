@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { ANIM_MODELS, type AnimModel, type KeyInfo, type Project, type ProjectSpend, type Settings as S } from "./types";
+import { CloudSection } from "./Cloud";
 import { UpdateSection } from "./Update";
 
 const PRESETS: { id: "vlog" | "minimal" | "punchy"; name: string; hint: string }[] = [
@@ -71,6 +72,8 @@ export function SettingsModal({ onClose, spend, project }: { onClose: () => void
         {msg ? <div className="set-msg">{msg}</div> : null}
 
         <UpdateSection />
+
+        <CloudSection />
 
         <section className="set-sec">
           <h3>이번 달 AI 사용 한도</h3>

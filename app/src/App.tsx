@@ -52,7 +52,12 @@ export function App() {
   useEffect(() => {
     const h = () => setReloadKey((k) => k + 1);
     window.addEventListener("aether:reload", h);
-    return () => window.removeEventListener("aether:reload", h);
+    // 다른 Mac에서 바꾼 설정·키를 받아 오면 화면도 다시 읽는다
+    const off = window.aether.onSync((st) => st.changed && h());
+    return () => {
+      window.removeEventListener("aether:reload", h);
+      off();
+    };
   }, []);
   const [focusNewest, setFocusNewest] = useState(false);
   return (
