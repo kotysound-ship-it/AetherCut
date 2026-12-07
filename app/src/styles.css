@@ -693,3 +693,4 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 
 /* 8-4 휴대폰에서 받은 새 프로젝트·촬영본 안내 */
 .inbox-toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: flex; gap: 12px; align-items: center; max-width: 460px; padding: 12px 14px; border-radius: 12px; background: var(--panel, #161b19); border: 1px solid var(--accent, #2ef0a0); box-shadow: 0 10px 30px rgba(0,0,0,.4); font-size: 13px; line-height: 1.5; }
+.mine-del { align-self: flex-start; margin-top: 6px; }

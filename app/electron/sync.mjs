@@ -459,6 +459,7 @@ async function pullMobileRequests() {
     const meta = readMeta();
     const finished = new Set(meta.mobileDone ?? []);
     const notes = [];
+    let lastFolder = "";
     for (const f of reqs) {
       const req = JSON.parse((await download(f.id)).toString("utf8"));
       const remove = async () => {
@@ -484,6 +485,7 @@ async function pullMobileRequests() {
       writeMeta({ ...readMeta(), mobileDone: [...(readMeta().mobileDone ?? []), req.id].slice(-200) });
       await remove();
       done++;
+      lastFolder = r.folder;
       notes.push(`「${r.name}」${req.type === "new" ? " 새 프로젝트" : ""}${paths.length ? ` · 촬영본 ${paths.length}개` : ""}`);
     }
     // 휴대폰에서 올리다 멈춘 촬영본(요청서 없이 하루 넘게 남은 것) 정리
@@ -494,7 +496,7 @@ async function pullMobileRequests() {
       if (old && !claimed) await drive(`${DRIVE}/${f.id}`, { method: "DELETE" }).catch(() => {});
     }
     if (done) {
-      setStatus({ inbox: `📱 휴대폰에서 받았어요: ${notes.join(", ")}` });
+      setStatus({ inbox: `📱 휴대폰에서 받았어요: ${notes.join(", ")}`, inboxFolder: lastFolder });
       ctx.notify({ ...status, changed: true });
     }
   } catch (e) {
@@ -592,4 +594,4 @@ export function initSync(opts) {
   if (a) setTimeout(() => void syncNow(), 3000); // 앱을 켜면 클라우드 것을 먼저 받는다
   setInterval(() => void inboxTick().catch(() => {}), 60_000);
 }
-export const clearInbox = () => setStatus({ inbox: "" });
+export const clearInbox = () => setStatus({ inbox: "", inboxFolder: "" });

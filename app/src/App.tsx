@@ -48,7 +48,8 @@ const Icon = {
 
 export function App() {
   const [reloadKey, setReloadKey] = useState(0);
-  const [inbox, setInbox] = useState("");
+  const [inbox, setInbox] = useState<{ text: string; folder: string } | null>(null);
+  const [openReq, setOpenReq] = useState<{ dir: string; step: string } | null>(null);
   // 엔진 명령 없이 파일만 바꾼 뒤(참고 이미지 첨부 등) 화면을 다시 읽게 하는 신호
   useEffect(() => {
     const h = () => setReloadKey((k) => k + 1);
@@ -56,9 +57,9 @@ export function App() {
     // 다른 Mac에서 바꾼 설정·키를 받아 오면 화면도 다시 읽는다
     const off = window.aether.onSync((st) => {
       if (st.changed) h();
-      if (st.inbox) setInbox(st.inbox);
+      if (st.inbox) setInbox({ text: st.inbox, folder: st.inboxFolder ?? "" });
     });
-    void window.aether.syncStatus().then((st) => st.inbox && setInbox(st.inbox));
+    void window.aether.syncStatus().then((st) => st.inbox && setInbox({ text: st.inbox, folder: st.inboxFolder ?? "" }));
     return () => {
       window.removeEventListener("aether:reload", h);
       off();
@@ -73,18 +74,30 @@ export function App() {
         setReloadKey((k) => k + 1);
       }}
     >
-      <Main reloadKey={reloadKey} focusNewest={focusNewest} onFocused={() => setFocusNewest(false)} />
+      <Main reloadKey={reloadKey} focusNewest={focusNewest} onFocused={() => setFocusNewest(false)} openReq={openReq} onOpened={() => setOpenReq(null)} />
       {inbox ? (
         <div className="inbox-toast" role="status">
-          <span>{inbox}</span>
+          <span>{inbox.text}</span>
+          {inbox.folder ? (
+            <button
+              className="btn sm primary"
+              onClick={() => {
+                setOpenReq({ dir: inbox.folder, step: "source" }); // 15번: 받은 프로젝트의 소스·음성(내 영상)으로 바로
+                setInbox(null);
+                void window.aether.clearInbox();
+              }}
+            >
+              열기
+            </button>
+          ) : null}
           <button
             className="btn sm"
             onClick={() => {
-              setInbox("");
+              setInbox(null);
               void window.aether.clearInbox();
             }}
           >
-            확인
+            닫기
           </button>
         </div>
       ) : null}
@@ -92,7 +105,19 @@ export function App() {
   );
 }
 
-function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusNewest: boolean; onFocused: () => void }) {
+function Main({
+  reloadKey,
+  focusNewest,
+  onFocused,
+  openReq,
+  onOpened,
+}: {
+  reloadKey: number;
+  focusNewest: boolean;
+  onFocused: () => void;
+  openReq: { dir: string; step: string } | null;
+  onOpened: () => void;
+}) {
   const engine = useEngine();
   const [newOpen, setNewOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -125,6 +150,21 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey]);
   const firstLoad = useRef<string | null>(null);
+  const wantStep = useRef<string | null>(null); // 휴대폰에서 받은 프로젝트 [열기] → 이 단계로
+  useEffect(() => {
+    if (!openReq) return;
+    wantStep.current = openReq.step;
+    if (dir === openReq.dir && project) {
+      const i = project.steps.findIndex((s) => s.key === openReq.step);
+      if (i >= 0) setStep(i);
+      wantStep.current = null;
+    } else {
+      firstLoad.current = null;
+      setDir(openReq.dir);
+    }
+    onOpened();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openReq]);
 
   useEffect(() => {
     if (!dir) return;
@@ -137,7 +177,9 @@ function Main({ reloadKey, focusNewest, onFocused }: { reloadKey: number; focusN
         if (firstLoad.current === dir) return;
         firstLoad.current = dir;
         const firstTodo = p.steps.findIndex((s) => s.status === "todo");
-        setStep(firstTodo === -1 ? 3 : firstTodo);
+        const wanted = wantStep.current ? p.steps.findIndex((s) => s.key === wantStep.current) : -1;
+        wantStep.current = null;
+        setStep(wanted >= 0 ? wanted : firstTodo === -1 ? 3 : firstTodo);
         setSelectedCut(null);
         setTime(0);
         setPlaying(false);

@@ -25,7 +25,8 @@ export function Send({ project, onBack, onSent }: { project?: MobileProject; onB
     const r = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["videos"],
       allowsMultipleSelection: true,
-      selectionLimit: 0,
+      selectionLimit: 0, // 16번: 개수 제한 없이 한꺼번에
+      orderedSelection: true, // 누른 순서대로 번호(그 순서로 Mac "내 영상" m1, m2 …)
       preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current, // 원본 그대로(압축 안 함)
       quality: 1,
     });
@@ -102,6 +103,7 @@ export function Send({ project, onBack, onSent }: { project?: MobileProject; onB
               ) : null}
             </View>
           ))}
+          {!videos.length ? <Text style={s.dim}>여러 개를 한꺼번에 고를 수 있어요: 영상을 차례로 눌러 ✓ 표시한 뒤 오른쪽 위 [추가]. 아이폰은 손가락으로 쭉 그으면 여러 개가 한 번에 골라져요.</Text> : null}
           <Pressable style={s.btn2} disabled={busy} onPress={() => void pick()}>
             <Text style={s.btn2Text}>{videos.length ? "＋ 더 고르기" : "사진 앱에서 영상 고르기"}</Text>
           </Pressable>

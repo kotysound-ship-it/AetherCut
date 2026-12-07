@@ -222,3 +222,17 @@ export function removeFootage(projectDir: string, cuts: number[]) {
   fs.writeFileSync(listFile, JSON.stringify(left, null, 2) + "\n");
   return picks.length - left.length;
 }
+
+/** 17번 요청: "내 영상"에서 하나 빼기 — 프로젝트 안 복사본·장면 그림을 지우고, 그 영상을 쓰던 컷 배치도 뺀다(원본 파일은 그대로) */
+export function deleteClip(projectDir: string, id: string) {
+  const clips = readClips(projectDir);
+  const clip = clips.find((c) => c.id === id);
+  if (!clip) throw new Error(`내 영상 ${id}를 찾지 못했습니다.`);
+  const listFile = path.join(projectDir, "assets", "broll.json");
+  const picks: BrollPick[] = fs.existsSync(listFile) ? JSON.parse(fs.readFileSync(listFile, "utf8")) : [];
+  const left = picks.filter((p) => !(p.provider === "mine" && p.file === clip.file));
+  if (left.length !== picks.length) fs.writeFileSync(listFile, JSON.stringify(left, null, 2) + "\n");
+  for (const rel of [clip.file, ...clip.frames.map((f) => f.file)]) fs.rmSync(path.join(projectDir, rel), { force: true });
+  saveClips(projectDir, clips.filter((c) => c.id !== id));
+  return { clip, uncut: picks.length - left.length };
+}

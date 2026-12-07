@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld("aether", {
   signOut: () => ipcRenderer.invoke("sync:signout"),
   syncNow: () => ipcRenderer.invoke("sync:now"),
   clearInbox: () => ipcRenderer.invoke("sync:clear-inbox"),
+  revealProject: (dir, ...rel) => ipcRenderer.invoke("project:reveal", dir, ...rel),
   onSync: (fn) => {
     const h = (_e, st) => fn(st);
     ipcRenderer.on("sync:state", h);

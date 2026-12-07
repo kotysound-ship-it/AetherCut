@@ -656,6 +656,11 @@ function MineSection({ project }: { project: Project }) {
         <button className={`btn ${clips.length ? "primary" : ""}`} disabled={busy || !clips.length || !project.storyboard} onClick={() => void start(["footage-place", project.dir], "내 영상 컷에 배치")}>
           AI로 컷에 배치
         </button>
+        {clips.length ? (
+          <button className="btn ghost sm" onClick={() => void window.aether.revealProject(project.dir, "assets", "mine")}>
+            Finder에서 보기
+          </button>
+        ) : null}
         {placed ? (
           <button className="btn ghost sm" disabled={busy} onClick={() => void start(["footage-remove", project.dir], "내 영상 배치 모두 빼기")}>
             배치 모두 빼기
@@ -689,6 +694,17 @@ function MineSection({ project }: { project: Project }) {
                   {used.get(c.id) ? <span className="chip ok">컷 {used.get(c.id)!.join(", ")}</span> : null}
                 </b>
                 <small title={c.name}>{c.description ?? c.name}</small>
+                <button
+                  className="btn ghost sm mine-del"
+                  disabled={busy}
+                  onClick={() => {
+                    const cuts = used.get(c.id);
+                    const ok = window.confirm(`내 영상 ${c.id}(${c.name})를 뺄까요?${cuts ? `\n이 영상을 쓰던 컷 ${cuts.join(", ")}번은 비게 돼요.` : ""}\n프로젝트 안 복사본만 지우고, 휴대폰·Mac의 원본 영상은 그대로예요.`);
+                    if (ok) void start(["footage-delete", project.dir, c.id], `내 영상 빼기 · ${c.id}`);
+                  }}
+                >
+                  빼기
+                </button>
               </div>
             </div>
           ))}

@@ -18,7 +18,7 @@ import { generateStoryboard } from "./storyboard.js";
 import { BUILTIN_IDS, describeTemplate, listTemplates, loadTemplate, parseTemplate, projectTemplate, saveTemplate, templateFile } from "./template.js";
 import { makeTemplate } from "./template-make.js";
 import { makeUploadPackage } from "./upload.js";
-import { importFootage, placeFootage, readClips, removeFootage } from "./footage.js";
+import { deleteClip, importFootage, placeFootage, readClips, removeFootage } from "./footage.js";
 import { makeFromFootage } from "./footage-make.js";
 import { listGoogleVoices, previewGoogleVoice } from "./tts-google.js";
 import { listTypecastVoices } from "./tts-typecast.js";
@@ -661,6 +661,14 @@ async function main() {
       if (!name) throw new Error('예: npm run footage-remove -- "육아템 추천" 3');
       const n = removeFootage(findProject(name), nums.map(Number).filter(Boolean));
       console.log(`✅ ${n}개 컷에서 내 영상을 뺐습니다. (원본 파일은 그대로 둠)`);
+      return;
+    }
+    case "footage-delete": {
+      // npm run footage-delete -- "프로젝트 이름" m2  → "내 영상"에서 빼기(프로젝트 안 복사본만 지움)
+      const [name, id] = rest;
+      if (!name || !id) throw new Error('예: npm run footage-delete -- "육아템 추천" m2');
+      const { clip, uncut } = deleteClip(findProject(name), id);
+      console.log(`✅ 내 영상 ${clip.id}(${clip.name})를 뺐습니다.${uncut ? ` 이 영상을 쓰던 컷 ${uncut}개는 비었어요 — 소스·음성에서 [빠진 컷 영상 찾기]로 채워 주세요.` : ""} (원본 파일은 그대로 둠)`);
       return;
     }
     case "upload": {

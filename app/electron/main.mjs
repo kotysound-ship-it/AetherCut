@@ -19,7 +19,23 @@ if (PACKAGED) app.setPath("userData", process.env.AETHERCUT_USER_DATA || path.jo
 const ROOT = PACKAGED ? process.resourcesPath : path.resolve(HERE, "..", ".."); // 개발: AetherCut 폴더
 // 작업 폴더: 설정 창에서 바꾼 곳(location.json)이 있으면 그곳, 없으면 기본 위치
 const LOCATION = path.join(app.getPath("userData"), "location.json");
-const DEFAULT_WORKSPACE = PACKAGED ? path.join(app.getPath("userData"), "workspace") : path.join(ROOT, "workspace");
+// 15번(2026-12-07): 설치 앱의 기본 작업 폴더를 숨은 Library 대신 보이는 "동영상/AetherCut"(~/Movies, iCloud 동기화 안 되는 곳)으로.
+// 예전 위치(~/Library/Application Support/AetherCut/workspace)에 있던 것은 처음 켤 때 한 번 옮긴다(같은 디스크라 즉시).
+const OLD_WORKSPACE = path.join(app.getPath("userData"), "workspace");
+const DEFAULT_WORKSPACE = (() => {
+  if (!PACKAGED) return path.join(ROOT, "workspace");
+  if (process.env.AETHERCUT_USER_DATA) return OLD_WORKSPACE; // 시험용 데이터 폴더는 그 안에
+  const visible = path.join(app.getPath("videos"), "AetherCut");
+  if (fs.existsSync(visible)) return visible;
+  if (!fs.existsSync(OLD_WORKSPACE)) return visible;
+  try {
+    fs.mkdirSync(path.dirname(visible), { recursive: true });
+    fs.renameSync(OLD_WORKSPACE, visible);
+    return visible;
+  } catch {
+    return OLD_WORKSPACE; // 옮기지 못하면 예전 곳을 그대로 쓴다
+  }
+})();
 const CUSTOM_WORKSPACE = (() => {
   try {
     const w = JSON.parse(fs.readFileSync(LOCATION, "utf8")).workspace;
@@ -345,7 +361,7 @@ function monthSpendKrw() {
 const ALLOWED = new Set([
   "research", "choose", "new", "script", "pick", "storyboard", "broll", "voices", "voice", "narrate",
   "music", "music-pick", "music-make", "use-template", "templates", "render", "upload", "voice-on", "voice-off",
-  "footage", "footage-place", "footage-remove", "footage-make",
+  "footage", "footage-place", "footage-remove", "footage-make", "footage-delete",
   "assist", "line-edit", "look",
   "sound", "script-save", "skip-step", "rea", "rea-link", "template-make", "rename", "anim",
 ]);
@@ -545,6 +561,13 @@ app.whenReady().then(() => {
   ipcMain.handle("sync:signout", () => signOut());
   ipcMain.handle("sync:now", () => syncNow());
   ipcMain.handle("sync:clear-inbox", () => clearInbox());
+  ipcMain.handle("project:reveal", (_e, dir, ...rel) => {
+    // 15번: 프로젝트 안 폴더(예: 내 영상)를 Finder로 열기
+    const target = insideProjects(String(dir), ...rel.map(String));
+    if (!target) return false;
+    fs.mkdirSync(target, { recursive: true });
+    return shell.openPath(target);
+  });
   ipcMain.handle("cloud:list", () => cloudProjects());
   ipcMain.handle("cloud:upload", (e, folder) => uploadProject(String(folder), (msg) => e.sender.send("cloud:progress", { folder, msg })));
   ipcMain.handle("cloud:download", (e, id) => downloadProject(String(id), (msg) => e.sender.send("cloud:progress", { id, msg })));

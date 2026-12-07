@@ -4,7 +4,7 @@ export type StepStatus = "done" | "todo" | "skipped";
 export type Step = { key: string; label: string; status: StepStatus };
 
 /** 6-1 구글 계정 동기화 */
-export type SyncState = { signedIn: boolean; email: string; lastSync: number | null; syncing: boolean; error: string; configured: boolean; changed?: boolean; mobile?: string; inbox?: string };
+export type SyncState = { signedIn: boolean; email: string; lastSync: number | null; syncing: boolean; error: string; configured: boolean; changed?: boolean; mobile?: string; inbox?: string; inboxFolder?: string };
 export type CloudProject = { id: string; folder: string; name: string; size: number; updatedAt: string; device: string };
 export type ProjectSummary = { dir: string; name: string; createdAt: string; updatedAt: number };
 
@@ -156,6 +156,7 @@ declare global {
       signOut(): Promise<SyncState>;
       syncNow(): Promise<SyncState>;
       clearInbox(): Promise<void>;
+      revealProject(dir: string, ...rel: string[]): Promise<unknown>;
       onSync(fn: (s: SyncState) => void): () => void;
       cloudList(): Promise<CloudProject[]>;
       cloudUpload(folder: string): Promise<CloudProject[]>;
