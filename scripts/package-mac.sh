@@ -63,6 +63,10 @@ pb "Set :CFBundleVersion $VERSION" "Add :CFBundleVersion string $VERSION"
 pb "Set :NSSpeechRecognitionUsageDescription 레퍼런스 영상과 촬영본의 말소리를 이 Mac 안에서 받아 적습니다." \
    "Add :NSSpeechRecognitionUsageDescription string 레퍼런스 영상과 촬영본의 말소리를 이 Mac 안에서 받아 적습니다."
 pb "Set :LSMinimumSystemVersion 13.0" "Add :LSMinimumSystemVersion string 13.0"
+# 앱 아이콘(Electron 기본 아이콘 대신 AetherCut 아이콘, 원본 assets/icon/icon.svg)
+rm -f "$RES/electron.icns"
+cp "$ROOT/assets/icon/AetherCut.icns" "$RES/AetherCut.icns"
+pb "Set :CFBundleIconFile AetherCut.icns" "Add :CFBundleIconFile string AetherCut.icns"
 # 실행 파일 이름이 Electron 이면 Electron이 '설치 안 된 개발 실행'으로 여긴다(app.isPackaged=false) → 이름을 바꾼다.
 # 도우미 앱들도 Electron 공식 패키저와 같은 규칙("<앱 이름> Helper")으로 바꾼다.
 mv "$APP/Contents/MacOS/Electron" "$APP/Contents/MacOS/AetherCut"
