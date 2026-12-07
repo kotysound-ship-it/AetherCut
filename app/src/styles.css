@@ -690,3 +690,6 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .cloud-title { margin: 16px 0 6px; font-size: 13px; }
 .cloud-table td.cloud-btns { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .cloud-table td.dim { color: var(--text-3); font-size: 12px; }
+
+/* 8-4 휴대폰에서 받은 새 프로젝트·촬영본 안내 */
+.inbox-toast { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: flex; gap: 12px; align-items: center; max-width: 460px; padding: 12px 14px; border-radius: 12px; background: var(--panel, #161b19); border: 1px solid var(--accent, #2ef0a0); box-shadow: 0 10px 30px rgba(0,0,0,.4); font-size: 13px; line-height: 1.5; }

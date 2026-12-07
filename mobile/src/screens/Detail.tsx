@@ -54,7 +54,7 @@ function Player({ uri }: { uri: string }) {
   return <VideoView player={player} style={s.video} nativeControls contentFit="contain" fullscreenOptions={{ enable: true }} />;
 }
 
-export function Detail({ p, onBack }: { p: MobileProject; onBack: () => void }) {
+export function Detail({ p, onBack, onSend }: { p: MobileProject; onBack: () => void; onSend: () => void }) {
   const { uri, state, err } = useLocalVideo(p);
   const [copied, setCopied] = useState(false);
   const share = async () => {
@@ -83,6 +83,10 @@ export function Detail({ p, onBack }: { p: MobileProject; onBack: () => void }) 
             </Text>
           ))}
         </View>
+
+        <Pressable style={s.btn2} onPress={onSend}>
+          <Text style={s.btn2Text}>📹 이 프로젝트에 촬영본 보내기</Text>
+        </Pressable>
 
         {p.video ? (
           <View style={s.card}>

@@ -7,21 +7,28 @@ import { loadAuth, signOut, type Auth } from "./src/google";
 import { Detail } from "./src/screens/Detail";
 import { Login } from "./src/screens/Login";
 import { Projects } from "./src/screens/Projects";
+import { Send } from "./src/screens/Send";
 import { C } from "./src/theme";
 import type { MobileProject } from "./src/types";
 
 export default function App() {
   const [auth, setAuth] = useState<Auth | null | undefined>(undefined);
   const [open, setOpen] = useState<MobileProject | null>(null);
+  const [send, setSend] = useState<{ project?: MobileProject } | null>(null);
+  const [listKey, setListKey] = useState(0);
   useEffect(() => void loadAuth().then(setAuth), []);
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (send) {
+        setSend(null);
+        return true;
+      }
       if (!open) return false;
       setOpen(null);
       return true;
     });
     return () => sub.remove();
-  }, [open]);
+  }, [open, send]);
 
   return (
     <SafeAreaProvider>
@@ -33,10 +40,20 @@ export default function App() {
           </View>
         ) : !auth ? (
           <Login onDone={setAuth} />
+        ) : send ? (
+          <Send
+            project={send.project}
+            onBack={() => setSend(null)}
+            onSent={() => {
+              setSend(null);
+              setOpen(null);
+              setListKey((k) => k + 1); // 목록에 "Mac 받기 대기 중" 표시
+            }}
+          />
         ) : open ? (
-          <Detail p={open} onBack={() => setOpen(null)} />
+          <Detail p={open} onBack={() => setOpen(null)} onSend={() => setSend({ project: open })} />
         ) : (
-          <Projects email={auth.email} onOpen={setOpen} onSignOut={() => void signOut().then(() => setAuth(null))} />
+          <Projects key={listKey} email={auth.email} onOpen={setOpen} onNew={() => setSend({})} onSignOut={() => void signOut().then(() => setAuth(null))} />
         )}
       </SafeAreaView>
     </SafeAreaProvider>

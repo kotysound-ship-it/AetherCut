@@ -27,7 +27,13 @@ const config: ExpoConfig = {
     adaptiveIcon: { backgroundColor: "#2ef0a0", foregroundImage: "./assets/android-icon-foreground.png", monochromeImage: "./assets/android-icon-monochrome.png" },
     predictiveBackGestureEnabled: false,
   },
-  plugins: ["expo-secure-store", "expo-video", "expo-sharing", "expo-web-browser"],
+  plugins: [
+    "expo-secure-store",
+    "expo-video",
+    "expo-sharing",
+    "expo-web-browser",
+    ["expo-image-picker", { photosPermission: "Mac의 AetherCut으로 보낼 촬영본을 고르려면 사진 접근이 필요해요.", cameraPermission: false, microphonePermission: false }],
+  ],
   extra: {
     // "TV 및 입력 제한 기기" 방식 구글 로그인(휴대폰에 코드를 보여 주고 구글 화면에서 입력) — Expo Go 에서도 됨
     googleDeviceClientId: env.GOOGLE_DEVICE_CLIENT_ID ?? "",

@@ -25,7 +25,7 @@ const PROJECT_PREFIX = "project-";
 const KEY_NAMES = new Set(KEYS.map((k) => k.name));
 
 let ctx = null; // { root, workspace, envFile, notify(state), mobileSummaries() }
-let status = { signedIn: false, email: "", lastSync: null, syncing: false, error: "", configured: false, mobile: "" }; // mobile: "" | "relogin" | 오류 문구
+let status = { signedIn: false, email: "", lastSync: null, syncing: false, error: "", configured: false, mobile: "", inbox: "" }; // inbox: 휴대폰에서 받은 것 안내 · mobile: "" | "relogin" | 오류 문구
 
 const userFile = (n) => path.join(app.getPath("userData"), n);
 const AUTH_FILE = () => userFile("google.bin");
@@ -361,6 +361,7 @@ export async function syncNow() {
       const prev = remote.keys || remote.files ? JSON.stringify({ ...remote, updatedAt: next.updatedAt, device: next.device }) : "";
       if (body !== prev) await putSmall(STATE_NAME, body, "application/json", { kind: "state" }, remoteFile?.id);
       writeMeta({ ...readMeta(), keyTimes: meta.keyTimes, lastSync: Date.now() });
+      await pullMobileRequests(); // 8-4: 휴대폰이 보낸 새 프로젝트·촬영본 먼저 받기
       await publishMobile(); // 8-2: 휴대폰 앱이 볼 요약·완성 영상(실패해도 동기화는 성공으로)
       setStatus({ syncing: false, lastSync: Date.now(), error: "" });
       if (changedLocal) ctx.notify({ ...status, changed: true });
@@ -427,7 +428,7 @@ async function publishMobile() {
     }
     // 이 Mac에서 지운 프로젝트의 영상은 폴더에서도 지운다
     const keep = new Set(summaries.map((x) => mobileVideoName(x.folder)));
-    for (const f of remote) if (f.name.endsWith(".mp4") && !keep.has(f.name)) await drive(`${DRIVE}/${f.id}`, { method: "DELETE" }).catch(() => {});
+    for (const f of remote) if (f.appProperties?.kind === "mobile-video" && !keep.has(f.name)) await drive(`${DRIVE}/${f.id}`, { method: "DELETE" }).catch(() => {}); // 휴대폰이 보낸 촬영본은 건드리지 않음
     const body = JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), device: os.hostname(), projects });
     const idx = byName.get(MOBILE_INDEX);
     const prev = idx ? (await download(idx.id)).toString("utf8") : "";
@@ -439,6 +440,75 @@ async function publishMobile() {
   } finally {
     publishing = false;
   }
+}
+
+// ── 8-4 휴대폰 → Mac: 새 프로젝트 · 촬영본 받기
+// 휴대폰이 같은 폴더에 촬영본(kind=mobile-footage)을 먼저 올리고, 다 올린 뒤 요청서(kind=mobile-request, JSON)를 둔다.
+// Mac은 요청서만 보고 → 촬영본을 받아 → 프로젝트를 만들거나 찾아 "내 영상"에 넣고(무료) → 드라이브에서 지운다.
+let pulling = false;
+async function pullMobileRequests() {
+  if (pulling || !ctx?.applyMobileRequest || !readAuth()) return 0;
+  await token();
+  if (!access?.scope?.includes("drive.file")) return 0;
+  pulling = true;
+  let done = 0;
+  try {
+    const parent = await mobileFolder();
+    const all = await listFiles(`'${parent}' in parents and trashed=false`, "drive");
+    const reqs = all.filter((f) => f.appProperties?.kind === "mobile-request");
+    const meta = readMeta();
+    const finished = new Set(meta.mobileDone ?? []);
+    const notes = [];
+    for (const f of reqs) {
+      const req = JSON.parse((await download(f.id)).toString("utf8"));
+      const remove = async () => {
+        for (const v of req.files ?? []) await drive(`${DRIVE}/${v.id}`, { method: "DELETE" }).catch(() => {});
+        await drive(`${DRIVE}/${f.id}`, { method: "DELETE" }).catch(() => {});
+      };
+      if (finished.has(req.id)) {
+        await remove();
+        continue;
+      }
+      const inbox = path.join(ctx.workspace, "inbox", String(req.id).replace(/[^\w-]/g, ""));
+      fs.mkdirSync(inbox, { recursive: true });
+      const paths = [];
+      for (const [i, v] of (req.files ?? []).entries()) {
+        const safe = `${String(i + 1).padStart(2, "0")}_${path.basename(String(v.name || "video.mp4")).replace(/[/\\:]/g, "_")}`;
+        const out = path.join(inbox, safe);
+        if (!fs.existsSync(out)) await download(v.id, out);
+        paths.push(out);
+      }
+      const r = await ctx.applyMobileRequest(req, paths); // { folder, name } 또는 null(지금은 다른 작업 중 → 다음에)
+      if (!r) break;
+      fs.rmSync(inbox, { recursive: true, force: true });
+      writeMeta({ ...readMeta(), mobileDone: [...(readMeta().mobileDone ?? []), req.id].slice(-200) });
+      await remove();
+      done++;
+      notes.push(`「${r.name}」${req.type === "new" ? " 새 프로젝트" : ""}${paths.length ? ` · 촬영본 ${paths.length}개` : ""}`);
+    }
+    // 휴대폰에서 올리다 멈춘 촬영본(요청서 없이 하루 넘게 남은 것) 정리
+    for (const f of all) {
+      if (f.appProperties?.kind !== "mobile-footage") continue;
+      const old = Date.now() - new Date(f.modifiedTime).getTime() > 24 * 3600_000;
+      const claimed = reqs.some((r) => r.appProperties?.req === f.appProperties?.req);
+      if (old && !claimed) await drive(`${DRIVE}/${f.id}`, { method: "DELETE" }).catch(() => {});
+    }
+    if (done) {
+      setStatus({ inbox: `📱 휴대폰에서 받았어요: ${notes.join(", ")}` });
+      ctx.notify({ ...status, changed: true });
+    }
+  } catch (e) {
+    setStatus({ mobile: `휴대폰에서 보낸 것 받기 실패: ${e.message}` });
+  } finally {
+    pulling = false;
+  }
+  return done;
+}
+/** 앱이 켜져 있는 동안 1분마다 휴대폰이 보낸 것이 있는지 본다(받으면 휴대폰 목록도 바로 갱신) */
+async function inboxTick() {
+  const st = syncStatus();
+  if (!st.signedIn || st.syncing) return;
+  if ((await pullMobileRequests()) > 0) await publishMobile();
 }
 
 // ── 프로젝트 올리기·받기(영상 포함, 다시 만들 수 있는 손질본·임시 파일은 뺌)
@@ -520,4 +590,6 @@ export function initSync(opts) {
   const a = readAuth();
   status = { ...status, signedIn: Boolean(a), email: a?.email ?? "", lastSync: readMeta().lastSync ?? null };
   if (a) setTimeout(() => void syncNow(), 3000); // 앱을 켜면 클라우드 것을 먼저 받는다
+  setInterval(() => void inboxTick().catch(() => {}), 60_000);
 }
+export const clearInbox = () => setStatus({ inbox: "" });

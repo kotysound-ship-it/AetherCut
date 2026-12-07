@@ -48,12 +48,17 @@ const Icon = {
 
 export function App() {
   const [reloadKey, setReloadKey] = useState(0);
+  const [inbox, setInbox] = useState("");
   // 엔진 명령 없이 파일만 바꾼 뒤(참고 이미지 첨부 등) 화면을 다시 읽게 하는 신호
   useEffect(() => {
     const h = () => setReloadKey((k) => k + 1);
     window.addEventListener("aether:reload", h);
     // 다른 Mac에서 바꾼 설정·키를 받아 오면 화면도 다시 읽는다
-    const off = window.aether.onSync((st) => st.changed && h());
+    const off = window.aether.onSync((st) => {
+      if (st.changed) h();
+      if (st.inbox) setInbox(st.inbox);
+    });
+    void window.aether.syncStatus().then((st) => st.inbox && setInbox(st.inbox));
     return () => {
       window.removeEventListener("aether:reload", h);
       off();
@@ -69,6 +74,20 @@ export function App() {
       }}
     >
       <Main reloadKey={reloadKey} focusNewest={focusNewest} onFocused={() => setFocusNewest(false)} />
+      {inbox ? (
+        <div className="inbox-toast" role="status">
+          <span>{inbox}</span>
+          <button
+            className="btn sm"
+            onClick={() => {
+              setInbox("");
+              void window.aether.clearInbox();
+            }}
+          >
+            확인
+          </button>
+        </div>
+      ) : null}
     </EngineProvider>
   );
 }

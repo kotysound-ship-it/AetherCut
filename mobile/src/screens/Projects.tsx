@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { findFile, readJson } from "../google";
+import { cancelRequest, findFile, pendingRequests, readJson, type MobileRequest } from "../google";
 import { C } from "../theme";
 import type { MobileIndex, MobileProject } from "../types";
 
@@ -20,16 +20,18 @@ export function StepDots({ p }: { p: MobileProject }) {
 }
 export const nextStep = (p: MobileProject) => p.steps.find((x) => x.status === "todo")?.label;
 
-export function Projects({ email, onOpen, onSignOut }: { email: string; onOpen: (p: MobileProject) => void; onSignOut: () => void }) {
+export function Projects({ email, onOpen, onNew, onSignOut }: { email: string; onOpen: (p: MobileProject) => void; onNew: () => void; onSignOut: () => void }) {
   const [idx, setIdx] = useState<MobileIndex | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [pending, setPending] = useState<MobileRequest[]>([]);
   const load = useCallback(async () => {
     setBusy(true);
     setErr("");
     try {
       const f = await findFile("mobile-index.json");
       setIdx(f ? await readJson<MobileIndex>(f.id) : { version: 1, updatedAt: "", device: "", projects: [] });
+      setPending(await pendingRequests());
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -46,6 +48,29 @@ export function Projects({ email, onOpen, onSignOut }: { email: string; onOpen: 
           <Text style={s.dim}>{email} · 로그아웃</Text>
         </Pressable>
       </View>
+      <Pressable style={s.newBtn} onPress={onNew}>
+        <Text style={s.newText}>＋ 새 프로젝트 · 촬영본 보내기</Text>
+      </Pressable>
+      {pending.length ? (
+        <View style={[s.pad, { gap: 8, paddingTop: 10 }]}>
+          {pending.map((r) => (
+            <View key={r.id} style={s.pending}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={s.name} numberOfLines={1}>
+                  {r.type === "new" ? "새 프로젝트 · " : ""}
+                  {r.name}
+                </Text>
+                <Text style={s.dim}>
+                  {r.files.length ? `촬영본 ${r.files.length}개 · ` : ""}Mac 받기 대기 중 (Mac에서 AetherCut이 켜져 있으면 1분 안에)
+                </Text>
+              </View>
+              <Pressable onPress={() => void cancelRequest(r).then(load)} hitSlop={8}>
+                <Text style={s.cancel}>취소</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {idx?.updatedAt ? <Text style={[s.dim, s.pad]}>Mac({idx.device})에서 {when(idx.updatedAt)}에 보낸 내용 · 아래로 당기면 새로고침</Text> : null}
       {err ? <Text style={[s.err, s.pad]}>⚠️ {err}</Text> : null}
       <FlatList
@@ -93,4 +118,8 @@ const s = StyleSheet.create({
   dotSkip: { backgroundColor: "rgba(46,240,160,0.3)" },
   dim: { color: C.dim, fontSize: 12 },
   err: { color: C.warn },
+  newBtn: { marginHorizontal: 16, marginTop: 12, backgroundColor: C.accent, borderRadius: 12, paddingVertical: 12, alignItems: "center" },
+  newText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
+  pending: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.card2, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: C.accent },
+  cancel: { color: C.dim, fontSize: 13 },
 });

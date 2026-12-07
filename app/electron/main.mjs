@@ -8,7 +8,7 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { KEYS, engineEnv, importFromEnv, keyStatus, removeKey, setKey } from "./keys.mjs";
 import { applyUpdate, checkForUpdate, downloadUpdate, initUpdater, updateState } from "./updater.mjs";
-import { cloudProjects, deleteCloudProject, downloadProject, initSync, noteKeyChange, schedule, signIn, signOut, syncNow, syncStatus, uploadProject } from "./sync.mjs";
+import { clearInbox, cloudProjects, deleteCloudProject, downloadProject, initSync, noteKeyChange, schedule, signIn, signOut, syncNow, syncStatus, uploadProject } from "./sync.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // 5-2: 설치한 앱(.app)에서는 엔진·FFmpeg가 앱 안(Resources)에 있고, 작업물·설정은 앱 밖
@@ -353,6 +353,7 @@ let job = null; // { id, child, sender, recent: string[] }
 
 function runEngine(sender, args) {
   if (job) throw new Error("이미 실행 중인 작업이 있습니다. 끝난 뒤 다시 눌러 주세요.");
+  if (mobileBusy) throw new Error("휴대폰에서 보낸 촬영본을 넣는 중입니다. 잠시 뒤 다시 눌러 주세요.");
   if (!Array.isArray(args) || !ALLOWED.has(args[0]) || args.some((a) => typeof a !== "string")) {
     throw new Error("허용되지 않은 명령입니다.");
   }
@@ -393,6 +394,49 @@ function runEngine(sender, args) {
   });
   child.on("error", (err) => send("engine:line", { line: `❌ 실행하지 못했습니다: ${err.message}`, stream: "err" }));
   return id;
+}
+
+/** 8-4 휴대폰 요청 처리용: 화면 없이 엔진 명령 하나를 끝까지 돌린다 */
+function engineOnce(args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(ENGINE, "node_modules", "tsx", "dist", "cli.mjs"), path.join(ENGINE, "src", "cli.ts"), ...args], {
+      cwd: ENGINE,
+      env: { ...process.env, ...engineEnv(), AETHERCUT_WORKSPACE: WORKSPACE, AETHERCUT_FFMPEG_DIR: FF_DIR, ...(PACKAGED ? { AETHER_PACKAGED: "1" } : {}), ELECTRON_RUN_AS_NODE: "1", AETHER_APP: "1", FORCE_COLOR: "0", NO_COLOR: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let out = "";
+    child.stdout.on("data", (c) => (out += c));
+    child.stderr.on("data", (c) => (out += c));
+    child.on("error", reject);
+    child.on("close", (code) => (code === 0 ? resolve(out) : reject(new Error(out.split("\n").filter((l) => l.includes("❌") || l.includes("Error")).pop() || `엔진 오류(${code})`))));
+  });
+}
+let mobileBusy = false;
+/** 휴대폰이 보낸 요청: 새 프로젝트면 만들고, 촬영본을 "내 영상"에 넣는다(무료). 다른 작업 중이면 null → 다음에 */
+async function applyMobileRequest(req, files) {
+  if (job || mobileBusy) return null;
+  mobileBusy = true;
+  try {
+    let folder = String(req.folder ?? "");
+    const name = String(req.name ?? "").trim() || "휴대폰 촬영";
+    if (req.type === "new") {
+      const out = await engineOnce(["new", name]);
+      const dir = out.match(/위치: (.+)/)?.[1]?.trim();
+      if (!dir) throw new Error("새 프로젝트를 만들지 못했습니다.");
+      folder = path.basename(dir);
+    }
+    if (!folder) throw new Error("어느 프로젝트에 넣을지 알 수 없습니다.");
+    if (files.length) await engineOnce(["footage", folder, ...files]);
+    return { folder, name: req.type === "new" ? name : (() => {
+      try {
+        return loadProject(folder).meta?.name ?? folder;
+      } catch {
+        return folder;
+      }
+    })() };
+  } finally {
+    mobileBusy = false;
+  }
 }
 
 function answerEngine(id, yes) {
@@ -500,6 +544,7 @@ app.whenReady().then(() => {
   ipcMain.handle("sync:signin", () => signIn());
   ipcMain.handle("sync:signout", () => signOut());
   ipcMain.handle("sync:now", () => syncNow());
+  ipcMain.handle("sync:clear-inbox", () => clearInbox());
   ipcMain.handle("cloud:list", () => cloudProjects());
   ipcMain.handle("cloud:upload", (e, folder) => uploadProject(String(folder), (msg) => e.sender.send("cloud:progress", { folder, msg })));
   ipcMain.handle("cloud:download", (e, id) => downloadProject(String(id), (msg) => e.sender.send("cloud:progress", { id, msg })));
@@ -630,6 +675,7 @@ app.whenReady().then(() => {
     envFile: ENV_FILE,
     notify: (st) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send("sync:state", st)),
     mobileSummaries,
+    applyMobileRequest,
   });
   app.on("browser-window-focus", () => {
     const st = syncStatus();
