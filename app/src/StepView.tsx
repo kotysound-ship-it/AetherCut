@@ -22,6 +22,7 @@ export function blockerOf(stepKey: string, p: Project): string | null {
 }
 
 export function StepView({ stepKey, project, selectedCut, onSelectCut, onScriptShown }: Props) {
+  if (stepKey === "footage") return <FootageView project={project} />;
   if (stepKey === "research") return <ResearchView project={project} />;
   if (stepKey === "reference") return <ReferenceView project={project} />;
   if (stepKey === "script") return <ScriptView project={project} onShown={onScriptShown} />;
@@ -244,13 +245,28 @@ function ScriptView({ project, onShown }: { project: Project; onShown?: (i: numb
   useEffect(() => setShown(s?.selected ? s.selected - 1 : 0), [s]);
   useEffect(() => onShown?.(shown), [shown, onShown]);
   const v = s?.versions[shown];
+  const clips = project.mine ?? [];
   return (
     <>
-      <Section title={s ? "스크립트 다시 만들기" : "스크립트 만들기"} note="3가지 버전을 만듭니다. 원하는 방향이 있으면 적어 주세요." right={<Paid />}>
+      {clips.length ? (
+        <Section
+          title="촬영본 보고 스크립트 짜기"
+          note={`촬영본 ${clips.length}개를 AI가 보고(장면 그림 + 말소리 받아쓰기) 좋은 구간을 골라 순서를 짜고, 스크립트·스토리보드·컷 영상까지 한 번에 만들어요. 원본 소리는 살려요. 지금 스크립트가 있으면 새로 바뀌어요.`}
+          right={<Paid />}
+        >
+          <AskRow
+            placeholder="원하는 분위기·방향(선택) 예: 감동적으로, 웃기게, 30초 안으로"
+            button={s ? "촬영본으로 다시 짜기" : "촬영본 보고 짜기"}
+            primary={!s}
+            onRun={(t) => void start(["footage-make", project.dir, ...(t ? [t] : [])], "촬영본 보고 스크립트 짜기")}
+          />
+        </Section>
+      ) : null}
+      <Section title={clips.length ? "촬영본 없이 스크립트 만들기" : s ? "스크립트 다시 만들기" : "스크립트 만들기"} note="3가지 버전을 만듭니다. 원하는 방향이 있으면 적어 주세요." right={<Paid />}>
         <AskRow
           placeholder="추가 요청 (선택) · 예: 더 짧게, 숫자로 시작"
           button={s ? "다시 만들기" : "만들기"}
-          primary={!s}
+          primary={!s && !clips.length}
           onRun={(r) => void start(["script", project.dir, ...(r ? [r] : [])], "스크립트 만들기")}
         />
       </Section>
@@ -626,7 +642,24 @@ function SoundMix({ project }: { project: Project }) {
 }
 
 /** 1-13: 직접 촬영한 영상 넣기 → AI가 컷에 배치 */
-function MineSection({ project }: { project: Project }) {
+/** 개선 #18: 맨 앞 "촬영본" 단계 — 넣어 두면 스크립트 단계에서 AI가 영상을 보고 스크립트를 짠다 */
+function FootageView({ project }: { project: Project }) {
+  const clips = project.mine ?? [];
+  return (
+    <>
+      <MineSection project={project} intake />
+      <Section title="다음은?" note="">
+        <p className="sect-note">
+          {clips.length
+            ? "촬영본이 준비됐어요. 「스크립트」 단계에서 [촬영본 보고 스크립트 짜기]를 누르면 AI가 장면과 말소리를 보고 스크립트·스토리보드를 한 번에 짜요(유료, 승인 후). 소재·레퍼런스 단계는 필요 없으면 넘어가도 돼요."
+            : "직접 찍은 영상이 있으면 여기에 넣어 주세요(휴대폰 AetherCut 앱에서 보낸 것도 여기로 와요). 없으면 아래 [촬영본 없이 다음 단계]로 넘어가 소재부터 시작해요."}
+        </p>
+      </Section>
+    </>
+  );
+}
+
+function MineSection({ project, intake = false }: { project: Project; intake?: boolean }) {
   const { start, busy } = useEngine();
   const clips = project.mine ?? [];
   const used = new Map<string, number[]>();
@@ -653,9 +686,11 @@ function MineSection({ project }: { project: Project }) {
         >
           영상·폴더 넣기
         </button>
-        <button className={`btn ${clips.length ? "primary" : ""}`} disabled={busy || !clips.length || !project.storyboard} onClick={() => void start(["footage-place", project.dir], "내 영상 컷에 배치")}>
-          AI로 컷에 배치
-        </button>
+        {!intake ? (
+          <button className={`btn ${clips.length ? "primary" : ""}`} disabled={busy || !clips.length || !project.storyboard} onClick={() => void start(["footage-place", project.dir], "내 영상 컷에 배치")}>
+            AI로 컷에 배치
+          </button>
+        ) : null}
         {clips.length ? (
           <button className="btn ghost sm" onClick={() => void window.aether.revealProject(project.dir, "assets", "mine")}>
             Finder에서 보기
@@ -667,7 +702,7 @@ function MineSection({ project }: { project: Project }) {
           </button>
         ) : null}
       </div>
-      {clips.length ? (
+      {clips.length && !intake ? (
         <>
           <p className="sect-note">
             촬영본만으로 영상을 만들 수도 있어요. AI가 좋은 구간을 골라 순서를 짜고 자막을 붙입니다(원본 소리 살림). 지금 스크립트·스토리보드는 새로 바뀝니다.

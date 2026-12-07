@@ -179,7 +179,8 @@ function Main({
         const firstTodo = p.steps.findIndex((s) => s.status === "todo");
         const wanted = wantStep.current ? p.steps.findIndex((s) => s.key === wantStep.current) : -1;
         wantStep.current = null;
-        setStep(wanted >= 0 ? wanted : firstTodo === -1 ? 3 : firstTodo);
+        const board = p.steps.findIndex((s) => s.key === "storyboard");
+        setStep(wanted >= 0 ? wanted : firstTodo === -1 ? board : firstTodo);
         setSelectedCut(null);
         setTime(0);
         setPlaying(false);
@@ -227,7 +228,7 @@ function Main({
   const current = steps[step];
   const nextTodo = steps.findIndex((s) => s.status === "todo");
   const doneCount = steps.filter((s) => s.status !== "todo").length;
-  const showTimeline = step >= 3 && Boolean(project?.props);
+  const showTimeline = step >= steps.findIndex((s) => s.key === "storyboard") && Boolean(project?.props);
 
   // 개선 #5: [승인하고 다음 단계]가 필요한 선택 없이 넘어가 뒤에서 막히지 않게
   //  - 스크립트: 버전을 안 골랐으면 지금 보고 있는 버전으로 정하고 넘어간다
@@ -236,15 +237,16 @@ function Main({
   const nextKey = steps[step + 1]?.key;
   const nextBlocker = project && nextKey ? blockerOf(nextKey, project) : null;
   const scriptAutoPick = current?.key === "script" && Boolean(project?.script) && !project?.script?.selected;
-  const nextLabel = scriptAutoPick ? `${scriptShown + 1}안으로 정하고 다음 단계` : current?.key === "reference" && current.status === "todo" ? "레퍼런스 없이 다음 단계" : "승인하고 다음 단계";
+  const skippable = (current?.key === "reference" || current?.key === "footage") && current.status === "todo";
+  const nextLabel = scriptAutoPick ? `${scriptShown + 1}안으로 정하고 다음 단계` : skippable ? `${current.label} 없이 다음 단계` : "승인하고 다음 단계";
   const nextWarn = scriptAutoPick ? null : current?.status === "todo" && nextBlocker ? `아직 이 단계를 끝내지 않았어요. ${nextBlocker}` : null;
   const approveAndNext = async () => {
     if (!project || !current) return;
     if (scriptAutoPick) {
       const n = scriptShown + 1;
       if (!(await engine.start(["pick", project.dir, String(n)], `${n}안으로 정하기`))) return;
-    } else if (current.key === "reference" && current.status === "todo") {
-      if (!(await engine.start(["skip-step", project.dir, "reference"], "레퍼런스 건너뛰기"))) return;
+    } else if (skippable) {
+      if (!(await engine.start(["skip-step", project.dir, current.key], `${current.label} 건너뛰기`))) return;
     }
     setStep((s) => Math.min(s + 1, steps.length - 1));
   };

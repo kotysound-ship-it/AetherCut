@@ -166,7 +166,10 @@ function loadProject(dir) {
   const finalAt = final ? Math.round(fs.statSync(p("output", "final.mp4")).mtimeMs) : 0; // 다시 렌더하면 미리보기가 새 파일을 읽도록
   const voiceOff = meta.voice === false || meta.voiceOff === true || (props && props.lines?.every((l) => !l.audio));
 
+  const mineCount = (readJson(p("assets", "mine", "index.json")) ?? []).length;
   const steps = [
+    // 개선 #18: 촬영본을 맨 앞에서 받아야 AI가 영상을 보고 스크립트를 짠다. 없으면 [건너뛰기]
+    { key: "footage", label: "촬영본", status: mineCount ? "done" : meta.skipped?.footage ? "skipped" : "todo" },
     { key: "research", label: "소재", status: filled(research) ? "done" : "todo" },
     // 개선 #3: 레퍼런스는 템플릿을 적용하거나 사용자가 [건너뛰기]를 눌러야 지나간다(자동으로 건너뛰지 않음)
     { key: "reference", label: "레퍼런스", status: meta.template ? "done" : meta.skipped?.reference ? "skipped" : "todo" },

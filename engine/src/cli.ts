@@ -160,14 +160,15 @@ async function main() {
       return;
     }
     case "skip-step": {
-      // 개선 #3: 고를 수 있는 단계(레퍼런스)를 사용자가 직접 건너뛰거나 되돌린다
+      // 개선 #3·#18: 고를 수 있는 단계(레퍼런스·촬영본)를 사용자가 직접 건너뛰거나 되돌린다
       const [name, step, undo] = rest;
-      if (!name || step !== "reference") throw new Error("예: skip-step 프로젝트 reference [undo]");
+      if (!name || (step !== "reference" && step !== "footage")) throw new Error("예: skip-step 프로젝트 reference|footage [undo]");
       const file = path.join(findProject(name), "project.json");
       const meta = JSON.parse(fs.readFileSync(file, "utf8"));
-      meta.skipped = { ...(meta.skipped ?? {}), reference: undo !== "undo" };
+      meta.skipped = { ...(meta.skipped ?? {}), [step]: undo !== "undo" };
       fs.writeFileSync(file, JSON.stringify(meta, null, 2) + "\n");
-      console.log(undo === "undo" ? "✅ 레퍼런스 단계를 다시 할 차례로 돌렸습니다." : "✅ 레퍼런스 없이 다음 단계로 넘어갑니다.");
+      const label = step === "footage" ? "촬영본" : "레퍼런스";
+      console.log(undo === "undo" ? `✅ ${label} 단계를 다시 할 차례로 돌렸습니다.` : `✅ ${label} 없이 다음 단계로 넘어갑니다.`);
       return;
     }
     case "pick": {
