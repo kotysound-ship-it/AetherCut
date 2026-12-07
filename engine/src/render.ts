@@ -234,7 +234,8 @@ export async function renderFinal(projectDir: string): Promise<{ out: string; pr
   if (props.bgm) props.bgm.src = await normalizeBgm(projectDir, props.bgm.src, props.totalSeconds);
   // 촬영본 원본 소리 살리기: 나레이션이 있으면 작게, 없으면 그대로. 배경음악은 원본 소리 아래로 낮춘다.
   const keepAudio = Boolean(meta.footage?.keepAudio);
-  if (keepAudio && props.bgm && !voice) props.bgm.volume = Math.min(props.bgm.volume, 0.25);
+  // 개선 #20: 0.25(약 -28 LUFS)는 휴대폰 스피커에서 거의 안 들려서 0.5(약 -22 LUFS, 말소리와 비슷하거나 조금 아래)로
+  if (keepAudio && props.bgm && !voice) props.bgm.volume = Math.min(props.bgm.volume, 0.5);
 
   fillEmptyCuts(projectDir, props.cuts);
   // 4-2b: 자동 배치(직접 편집 전) 설계도를 남겨 앱의 "원래대로"에 쓰고, 직접 고친 컷·자막이 있으면 덮어쓴다
