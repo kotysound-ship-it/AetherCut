@@ -948,20 +948,20 @@ function Meter({ label, color, level, target, note }: { label: string; color: st
   const v = level.lufs;
   const max = Math.max(1, level.levels.length);
   return (
-    <div className="meter">
-      <div className="meter-head">
-        <span className="meter-dot" style={{ background: color }} />
+    <div className="smeter">
+      <div className="sm-head">
+        <span className="sm-dot" style={{ background: color }} />
         <b>{label}</b>
-        <span className="meter-num">{v === null ? "소리 없음" : `${v.toFixed(1)} LUFS`}</span>
-        <span className="meter-peak">{level.peak === null ? "" : `최고 ${level.peak.toFixed(1)} dBTP`}</span>
-        {note ? <span className="meter-note">{note}</span> : null}
+        <span className="sm-num">{v === null ? "소리 없음" : `${v.toFixed(1)} LUFS`}</span>
+        <span className="sm-peak">{level.peak === null ? "" : `최고 ${level.peak.toFixed(1)} dBTP`}</span>
+        {note ? <span className="sm-note">{note}</span> : null}
       </div>
-      <div className="meter-bar">
-        {target ? <i className="meter-target" style={{ left: `${pctOf(target.lufs - 1)}%`, width: `${pctOf(target.lufs + 1) - pctOf(target.lufs - 1)}%` }} title={`목표 ${target.lufs} LUFS`} /> : null}
-        {v !== null ? <span className="meter-fill" style={{ width: `${pctOf(v)}%`, background: color }} /> : null}
-        {level.peak !== null ? <i className="meter-pk" style={{ left: `${pctOf(level.peak)}%` }} /> : null}
+      <div className="sm-bar">
+        {target ? <i className="sm-target" style={{ left: `${pctOf(target.lufs - 1)}%`, width: `${pctOf(target.lufs + 1) - pctOf(target.lufs - 1)}%` }} title={`목표 ${target.lufs} LUFS`} /> : null}
+        {v !== null ? <span className="sm-fill" style={{ width: `${pctOf(v)}%`, background: color }} /> : null}
+        {level.peak !== null ? <i className="sm-pk" style={{ left: `${pctOf(level.peak)}%` }} /> : null}
       </div>
-      <svg className="meter-spark" viewBox={`0 0 ${max} 20`} preserveAspectRatio="none" aria-hidden>
+      <svg className="sm-spark" viewBox={`0 0 ${max} 20`} preserveAspectRatio="none" aria-hidden>
         <polyline fill="none" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" points={level.levels.map((x, i) => `${i},${20 - (pctOf(x) / 100) * 20}`).join(" ")} />
       </svg>
     </div>
@@ -1000,7 +1000,7 @@ function SoundMeter({ project }: { project: Project }) {
         ) : null}
       </div>
       {mix ? (
-        <div className="meters">
+        <div className="smeters">
           {mix.sources.map((s) => (
             <Meter key={s.key} label={s.label} color={SRC_COLOR[s.key]!} level={s} />
           ))}

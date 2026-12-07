@@ -699,15 +699,15 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .vol-row input[type="range"] { flex: 1; accent-color: var(--accent); }
 .vol-val { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
 /* 개선 #22 소리 미터 */
-.meters { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
-.meter-head { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 5px; }
-.meter-dot { width: 8px; height: 8px; border-radius: 50%; }
-.meter-num { font-variant-numeric: tabular-nums; color: var(--text-2, #ddd); }
-.meter-peak, .meter-note { color: var(--text-4, #888); font-size: 12px; }
-.meter-note { margin-left: auto; }
-.meter-bar { position: relative; height: 10px; border-radius: 5px; background: var(--surface-2, #1c1d21); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-.meter-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; opacity: 0.85; }
-.meter-target { position: absolute; top: 0; bottom: 0; background: rgba(46, 240, 160, 0.22); box-shadow: inset 0 0 0 1px rgba(46, 240, 160, 0.6); z-index: 1; }
-.meter-pk { position: absolute; top: -1px; bottom: -1px; width: 2px; background: #fff; z-index: 2; }
-.meter-spark { display: block; width: 100%; height: 22px; margin-top: 3px; opacity: 0.8; }
+.smeters { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.sm-head { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 5px; }
+.sm-dot { width: 8px; height: 8px; border-radius: 50%; }
+.sm-num { font-variant-numeric: tabular-nums; color: var(--text-2, #ddd); }
+.sm-peak, .sm-note { color: var(--text-4, #888); font-size: 12px; }
+.sm-note { margin-left: auto; }
+.sm-bar { position: relative; height: 10px; border-radius: 5px; background: var(--surface-2, #1c1d21); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.sm-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; opacity: 0.85; }
+.sm-target { position: absolute; top: 0; bottom: 0; background: rgba(46, 240, 160, 0.22); box-shadow: inset 0 0 0 1px rgba(46, 240, 160, 0.6); z-index: 1; }
+.sm-pk { position: absolute; top: -1px; bottom: -1px; width: 2px; background: #fff; z-index: 2; }
+.sm-spark { display: block; width: 100%; height: 22px; margin-top: 3px; opacity: 0.8; }
 .music-insp .btn { flex: none; }
