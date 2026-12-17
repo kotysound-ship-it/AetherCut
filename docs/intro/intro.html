@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>AetherCut 소개</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Apple SD Gothic Neo", "Pretendard", sans-serif; color: #15171a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { width: 210mm; height: 297mm; padding: 20mm 18mm; position: relative; overflow: hidden; page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .ink { color: #0b8a57; }
+
+  /* 1쪽 */
+  .cover { background: #0e0f10; color: #f5f7fa; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand img { width: 56px; height: 56px; }
+  .brand b { font-size: 26px; letter-spacing: -0.5px; }
+  .hero { margin-top: 26mm; }
+  .hero h1 { font-size: 44px; line-height: 1.25; letter-spacing: -1.5px; font-weight: 800; }
+  .hero h1 em { font-style: normal; color: #2ef0a0; }
+  .hero p { margin-top: 16px; font-size: 17px; line-height: 1.7; color: #c9ced8; }
+  .flow { margin-top: 20mm; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .flow div { background: #1c1d1f; border-radius: 12px; padding: 14px 14px 16px; border: 1px solid #2a2c30; }
+  .flow span { display: inline-block; width: 26px; height: 26px; border-radius: 50%; background: #2ef0a0; color: #062016; font-weight: 800; text-align: center; line-height: 26px; font-size: 14px; }
+  .flow h3 { margin-top: 10px; font-size: 16px; }
+  .flow p { margin-top: 4px; font-size: 12.5px; color: #9da5b6; line-height: 1.5; }
+  .foot { position: absolute; left: 18mm; right: 18mm; bottom: 16mm; display: flex; justify-content: space-between; font-size: 12px; color: #697183; }
+
+  /* 2쪽 */
+  h2 { font-size: 24px; letter-spacing: -0.6px; margin-bottom: 12px; }
+  h2 small { font-size: 13px; font-weight: 500; color: #697183; margin-left: 8px; letter-spacing: 0; }
+  section + section { margin-top: 11mm; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { border: 1px solid #e3e6ea; border-radius: 12px; padding: 14px 16px; }
+  .card h3 { font-size: 15.5px; display: flex; align-items: center; gap: 8px; }
+  .card h3 i { font-style: normal; font-size: 18px; }
+  .card p { margin-top: 6px; font-size: 13px; line-height: 1.6; color: #4a4f57; }
+  .safe { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .safe div { background: #effdf6; border-radius: 12px; padding: 14px 16px; }
+  .safe b { display: block; font-size: 14.5px; color: #0b6b44; }
+  .safe p { margin-top: 5px; font-size: 12.5px; line-height: 1.55; color: #3d4a44; }
+  .start ol { list-style: none; display: grid; gap: 8px; }
+  .start li { display: flex; gap: 12px; align-items: baseline; font-size: 14px; line-height: 1.55; }
+  .start li b { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #15171a; color: #2ef0a0; text-align: center; line-height: 24px; font-size: 12.5px; }
+  .note { margin-top: 10px; font-size: 12px; color: #697183; line-height: 1.6; }
+  .page2 .foot { color: #9da5b6; }
+</style>
+</head>
+<body>
+
+<div class="page cover">
+  <div class="brand"><img src="../../assets/icon/icon.svg" alt=""><b>AetherCut</b></div>
+  <div class="hero">
+    <h1>숏폼 영상,<br><em>소재 찾기부터 완성까지</em><br>앱 하나로.</h1>
+    <p>유튜브 쇼츠·인스타 릴스용 세로 영상을 만드는 Mac 앱입니다.<br>
+    AI가 단계마다 초안을 만들고, 나는 보고 고르기만 하면 됩니다.<br>
+    편집을 몰라도, 코딩을 몰라도 쓸 수 있어요.</p>
+  </div>
+  <div class="flow">
+    <div><span>1</span><h3>소재 찾기</h3><p>작은 채널에서 터진 영상을 찾아 될 만한 소재를 추천</p></div>
+    <div><span>2</span><h3>스크립트</h3><p>AI가 3가지 버전으로 쓰거나, 내가 쓴 원고를 그대로 넣기</p></div>
+    <div><span>3</span><h3>스토리보드</h3><p>문장마다 화면·자막·전환을 컷 단위로 정리</p></div>
+    <div><span>4</span><h3>영상·목소리</h3><p>무료 배경 영상, 내 촬영본, AI 3D 장면 + AI 나레이션</p></div>
+    <div><span>5</span><h3>편집·완성</h3><p>자막·음악·소리 크기를 맞춰 세로 영상(MP4)으로</p></div>
+    <div><span>6</span><h3>업로드 준비</h3><p>제목 3안·설명문·해시태그·썸네일 문구까지</p></div>
+  </div>
+  <div class="foot"><span>macOS (Apple 실리콘) · 버전 0.1.16</span><span>2026년 12월</span></div>
+</div>
+
+<div class="page page2">
+  <section>
+    <h2>이런 걸 할 수 있어요</h2>
+    <div class="cards">
+      <div class="card"><h3><i>🎬</i>레퍼런스 따라 만들기</h3><p>마음에 드는 영상(파일·링크)을 넣으면 컷 속도·자막 스타일·구성을 분석해 내 템플릿으로 저장해요.</p></div>
+      <div class="card"><h3><i>💬</i>말로 시키기</h3><p>"훅을 더 자극적으로", "노란 자막으로"처럼 AI 도우미에게 말로 지시하면 화면에 바로 반영돼요.</p></div>
+      <div class="card"><h3><i>🎙️</i>AI 목소리</h3><p>목소리를 미리 들어 보고 골라요. 자막과 말이 딱 맞게 맞춰지고, 한 줄만 다시 만들 수도 있어요.</p></div>
+      <div class="card"><h3><i>✂️</i>타임라인 직접 편집</h3><p>컷 길이·순서·배경음악 위치를 끌어서 고쳐요. 음악은 박자에 맞춰 자동으로 맞춰 줘요.</p></div>
+      <div class="card"><h3><i>📱</i>휴대폰 촬영본 바로 받기</h3><p>휴대폰에서 찍은 영상을 보내면 Mac 앱에 자동으로 들어와요. AI가 보고 스크립트까지 짜 줘요.</p></div>
+      <div class="card"><h3><i>☁️</i>구글 계정 동기화</h3><p>다른 Mac에서도 구글 로그인만 하면 설정·키·프로젝트를 그대로 이어서 써요.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>안심하고 쓰도록</h2>
+    <div class="safe">
+      <div><b>돈 드는 일은 먼저 물어봐요</b><p>AI를 쓰기 전에 예상 금액을 보여 주고, 승인해야 진행해요. 월 한도도 정할 수 있어요.</p></div>
+      <div><b>저작권 걱정 줄이기</b><p>상업적으로 써도 되는 영상·음악·목소리만 쓰고, 출처를 자동으로 기록해요.</p></div>
+      <div><b>내 정보는 내 Mac에</b><p>API 키는 Mac 키체인에 잠가 두고, 작업물은 밖으로 보내지 않아요.</p></div>
+    </div>
+  </section>
+
+  <section class="start">
+    <h2>시작하는 법 <small>5분이면 충분해요</small></h2>
+    <ol>
+      <li><b>1</b><span>설치 파일(.dmg)을 열고 AetherCut을 <b style="all:unset;font-weight:700">응용 프로그램</b> 폴더로 끌어다 놓기</span></li>
+      <li><b>2</b><span>처음 열 때 경고가 나오면 [그래도 열기]를 한 번 누르기</span></li>
+      <li><b>3</b><span>설정에서 Claude API 키 넣기 (목소리·영상 서비스 키는 필요할 때만)</span></li>
+      <li><b>4</b><span>[새 프로젝트] → 소재 입력 → 화면 안내대로 단계마다 [다음 단계]</span></li>
+    </ol>
+    <p class="note">새 버전이 나오면 앱이 알려 주고, 버튼 한 번으로 업데이트돼요.<br>AI 사용 금액은 1분 영상 1개에 약 300~600원이에요(AI 3D 장면을 쓰면 컷마다 추가).</p>
+  </section>
+
+  <div class="foot"><span>AetherCut</span><span>2 / 2</span></div>
+</div>
+
+</body>
+</html>
