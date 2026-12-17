@@ -6,7 +6,7 @@
 <style>
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: "Apple SD Gothic Neo", "Pretendard", sans-serif; color: #15171a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { word-break: keep-all; overflow-wrap: break-word; font-family: "Apple SD Gothic Neo", "Pretendard", sans-serif; color: #15171a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .page { width: 210mm; height: 297mm; padding: 18mm 18mm; position: relative; overflow: hidden; page-break-after: always; }
   .page:last-child { page-break-after: auto; }
   .foot { position: absolute; left: 18mm; right: 18mm; bottom: 12mm; display: flex; justify-content: space-between; font-size: 11px; color: #9da5b6; }
@@ -42,6 +42,21 @@
   .fig ul { margin-top: 6px; padding-left: 0; list-style: none; }
   .fig li { font-size: 12px; color: #4a4f57; line-height: 1.55; padding-left: 14px; position: relative; }
   .fig li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: #2ef0a0; }
+
+  /* 그림 + 설명 한 줄 */
+  .row { display: grid; grid-template-columns: 108mm 1fr; gap: 9mm; align-items: center; }
+  .row + .row { margin-top: 8mm; }
+  .row .txt .tag { display: inline-block; font-size: 11px; font-weight: 700; color: #0b8a57; background: #e6fbf1; border-radius: 99px; padding: 3px 9px; }
+  .row .txt h3 { font-size: 17px; letter-spacing: -0.4px; margin-top: 8px; line-height: 1.35; }
+  .row .txt ul { margin-top: 8px; list-style: none; }
+  .row .txt li { font-size: 12.5px; color: #4a4f57; line-height: 1.6; padding-left: 13px; position: relative; }
+  .row .txt li + li { margin-top: 4px; }
+  .row .txt li::before { content: ""; position: absolute; left: 1px; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: #2ef0a0; }
+  .wide .txt { margin-top: 10px; display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: baseline; }
+  .wide .txt h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; color: #0b8a57; background: #e6fbf1; border-radius: 99px; padding: 3px 9px; white-space: nowrap; }
+  .page:last-child section + section { margin-top: 11mm; }
+  .wide .txt p { font-size: 12.5px; color: #4a4f57; line-height: 1.6; }
 
   /* 3쪽 */
   .cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
@@ -79,52 +94,61 @@
   <section>
     <h2>만드는 흐름 <small>단계마다 보고 고르면 다음으로</small></h2>
     <div class="flow">
-      <div><span>1</span><h3>소재 찾기</h3><p>작은 채널에서 터진 영상으로 소재 추천</p></div>
-      <div><span>2</span><h3>스크립트</h3><p>AI 3가지 버전 또는 내 원고 그대로</p></div>
-      <div><span>3</span><h3>스토리보드</h3><p>문장마다 화면·자막·전환 정리</p></div>
-      <div><span>4</span><h3>영상·목소리</h3><p>배경 영상·내 촬영본·AI 3D + AI 나레이션</p></div>
-      <div><span>5</span><h3>편집·완성</h3><p>자막·음악·소리 맞춰 MP4로</p></div>
-      <div><span>6</span><h3>업로드 준비</h3><p>제목·설명·해시태그·썸네일 문구</p></div>
+      <div><span>1</span><h3>소재 찾기</h3><p>잘 터진 영상으로 소재 추천</p></div>
+      <div><span>2</span><h3>스크립트</h3><p>AI 3가지 버전 또는 내 원고</p></div>
+      <div><span>3</span><h3>스토리보드</h3><p>문장마다 화면·자막 정리</p></div>
+      <div><span>4</span><h3>영상·목소리</h3><p>배경 영상·3D 장면과 AI 목소리</p></div>
+      <div><span>5</span><h3>편집·완성</h3><p>자막·음악 맞춰 MP4로</p></div>
+      <div><span>6</span><h3>업로드 준비</h3><p>제목·설명·해시태그 문구</p></div>
     </div>
   </section>
 
-  <section class="duo">
-    <div class="fig">
+  <section>
+    <div class="row">
       <img class="shot" src="shot-script.jpg" alt="스크립트 단계 화면">
-      <h3>스크립트 — 고르고, 고치고, 내 원고 넣기</h3>
-      <ul>
-        <li>AI가 훅이 다른 3가지 버전을 써 줘요. 탭으로 비교하고 하나를 골라요.</li>
-        <li>문장·구간·강조 단어를 칸에서 바로 고쳐요. 글자 수와 길이(초)도 보여요.</li>
-        <li>내가 쓴 원고 파일(.txt .docx 등)을 끌어다 놓으면 자막 줄로 나눠 넣어요.</li>
-      </ul>
+      <div class="txt">
+        <span class="tag">스크립트</span>
+        <h3>고르고, 고치고,<br>내 원고도 넣고</h3>
+        <ul>
+          <li>AI가 훅이 다른 3가지 버전을 써 줘요. 탭으로 비교해 하나를 골라요.</li>
+          <li>문장·구간·강조 단어를 칸에서 바로 고쳐요.</li>
+          <li>내가 쓴 원고 파일을 끌어다 놓으면 자막 줄로 나눠 넣어요.</li>
+        </ul>
+      </div>
     </div>
-    <div class="fig">
+    <div class="row">
       <img class="shot" src="shot-source.jpg" alt="소스·음성 단계 화면">
-      <h3>소스·음성 — 넣을 것만 켜기</h3>
-      <ul>
-        <li>AI 나레이션·배경음악·촬영본 소리를 켜고 끄기만 하면 돼요.</li>
-        <li>직접 찍은 영상을 넣으면 AI가 어울리는 컷에 배치해요.</li>
-        <li>제품 사진을 넣으면 AI 3D 캐릭터 장면도 만들어요.</li>
-      </ul>
+      <div class="txt">
+        <span class="tag">소스·음성</span>
+        <h3>넣을 것만<br>켜고 끄기</h3>
+        <ul>
+          <li>AI 나레이션·배경음악·촬영본 소리를 골라 켜요.</li>
+          <li>직접 찍은 영상은 AI가 어울리는 컷에 배치해요.</li>
+          <li>제품 사진으로 AI 3D 캐릭터 장면도 만들어요.</li>
+        </ul>
+      </div>
     </div>
   </section>
 
-  <section class="fig" style="margin-top:9mm">
-    <h2>타임라인 <small>끌어서 바로 고치기</small></h2>
+  <section class="wide">
     <img class="shot" src="shot-timeline.jpg" alt="타임라인 화면">
-    <p>영상·자막·목소리·음악이 한 줄씩 보여요. 조각을 끌어 순서를 바꾸고, 경계를 끌어 길이를 맞추고, 자막을 눌러 글을 고쳐요. 배경음악은 박자에 맞춰 자동으로 맞춰 줘요.</p>
+    <div class="txt">
+      <span class="tag">타임라인</span>
+      <p>영상·자막·목소리·음악이 한 줄씩 보여요. 끌어서 순서와 길이를 바꾸고, 자막을 눌러 글을 고쳐요. 배경음악은 박자에 맞춰 자동으로 맞춰요.</p>
+    </div>
   </section>
   <div class="foot"><span>AetherCut</span><span>2 / 3</span></div>
 </div>
 
-<!-- 3쪽: 타임라인 + 기능 + 시작 -->
+<!-- 3쪽: 스토리보드 + 기능 + 시작 -->
 <div class="page">
-  <section class="fig">
-    <h2>스토리보드 <small>컷마다 어떤 화면이 나올지 한눈에</small></h2>
+  <section class="wide">
     <img class="shot" src="shot-board.jpg" alt="스토리보드 화면">
-    <p>문장마다 컷이 만들어지고, 컷마다 배경 영상·길이·자막이 붙어요. 마음에 안 드는 컷만 골라 바꿀 수 있어요.</p>
+    <div class="txt">
+      <span class="tag">스토리보드</span>
+      <p>문장마다 컷이 만들어지고, 컷마다 화면·길이·자막이 붙어요. 마음에 안 드는 컷만 골라 바꿀 수 있어요.</p>
+    </div>
   </section>
-
 
   <section>
     <h2>이런 것도 돼요</h2>
