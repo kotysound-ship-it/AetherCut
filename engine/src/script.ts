@@ -28,7 +28,9 @@ const ScriptResult = z.object({
     .describe("사실 확인이 필요한 주장 목록(건강·의학·금융·통계 등). 없으면 빈 배열"),
 });
 export type ScriptResultT = z.infer<typeof ScriptResult>;
-export type SavedScript = ScriptResultT & { createdAt: string; request: string; selected: number | null };
+/** 저장된 스크립트. hook_type 은 AI 버전이면 네 가지 중 하나, 직접 넣은 스크립트(개선 #24)면 "직접 작성". */
+type SavedVersion = Omit<ScriptResultT["versions"][number], "hook_type"> & { hook_type: string };
+export type SavedScript = Omit<ScriptResultT, "versions"> & { versions: SavedVersion[]; createdAt: string; request: string; selected: number | null };
 
 const SYSTEM = `당신은 한국어 숏폼(YouTube Shorts·Instagram Reels) 전문 작가입니다.
 주어진 소재로 나레이션 스크립트를 서로 다른 훅 방식으로 정확히 3개 버전 작성합니다.
@@ -111,7 +113,7 @@ export function renderMarkdown(name: string, data: SavedScript): string {
     const { chars, seconds } = measure(v.lines);
     const mark = data.selected === i + 1 ? " ✅" : "";
     const range = chars < 150 || chars > 250 ? " ⚠️ 기준(150~250자) 밖" : "";
-    out.push(`## ${i + 1}번 — ${v.label} (${v.hook_type}형)${mark}`, "");
+    out.push(`## ${i + 1}번 — ${v.label}${v.hook_type === "직접 작성" ? "" : ` (${v.hook_type}형)`}${mark}`, "");
     out.push(`- 길이: 약 ${seconds}초 · ${chars}자${range}`);
     out.push(`- 기대 포인트: ${v.why}`, "");
     out.push("| # | 구간 | 나레이션 = 자막 | 강조 |", "|---|---|---|---|");

@@ -11,6 +11,7 @@
     "test-render": "tsx src/cli.ts test-render",
     "typecheck": "tsc --noEmit",
     "script": "tsx src/cli.ts script",
+    "script-file": "tsx src/cli.ts script-file",
     "pick": "tsx src/cli.ts pick",
     "storyboard": "tsx src/cli.ts storyboard",
     "broll": "tsx src/cli.ts broll",

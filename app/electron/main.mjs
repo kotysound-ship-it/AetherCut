@@ -367,7 +367,7 @@ const ALLOWED = new Set([
   "music", "music-pick", "music-make", "use-template", "templates", "render", "upload", "voice-on", "voice-off",
   "footage", "footage-place", "footage-remove", "footage-make", "footage-delete",
   "assist", "line-edit", "look",
-  "sound", "script-save", "skip-step", "rea", "rea-link", "template-make", "rename", "anim",
+  "sound", "script-save", "script-file", "skip-step", "rea", "rea-link", "template-make", "rename", "anim",
 ]);
 let job = null; // { id, child, sender, recent: string[] }
 
@@ -674,6 +674,17 @@ app.whenReady().then(() => {
     const file = insideProjects(String(dir), "assets", "ai3d", "refs", path.basename(String(name)));
     if (file && fs.existsSync(file)) fs.rmSync(file);
     return true;
+  });
+  // 개선 #24: 내가 쓴 스크립트 파일 하나 고르기(엔진 script-file 이 읽어서 스크립트 버전으로 넣음)
+  ipcMain.handle("dialog:script", async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const r = await dialog.showOpenDialog(win, {
+      title: "내 스크립트 파일 고르기",
+      buttonLabel: "첨부",
+      properties: ["openFile"],
+      filters: [{ name: "스크립트(글 파일)", extensions: ["txt", "md", "markdown", "docx", "doc", "rtf", "odt"] }],
+    });
+    return r.canceled ? null : r.filePaths[0];
   });
   ipcMain.handle("dialog:reference", async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);

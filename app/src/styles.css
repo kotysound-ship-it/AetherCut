@@ -675,6 +675,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ref-thumb { position: relative; width: 64px; height: 64px; border-radius: var(--r-sm); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line-2); }
 .ref-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .ref-thumb button { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 13px; line-height: 20px; cursor: pointer; }
+/* 개선 #24 내 스크립트 파일 넣기 */
+.row-gap { display: inline-flex; gap: 6px; }
+.sf-actions { gap: 8px; margin-bottom: 0; }
 .as-refs { padding: 8px 14px 0; border-top: 1px solid var(--line); }
 /* 만든 3D 컷 */
 .anim-done { margin-top: 12px; padding: 12px; border-radius: var(--r); background: rgba(46, 240, 160, 0.05); box-shadow: inset 0 0 0 1px rgba(46, 240, 160, 0.25); }

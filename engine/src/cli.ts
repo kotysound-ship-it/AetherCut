@@ -14,6 +14,7 @@ import { chooseCandidate, runResearch } from "./research.js";
 import { analyzeReference } from "./rea.js";
 import { STYLE_QUERY, musicQueries, composeMusic, installBgm, listenMusic, pickMusic, searchMusic } from "./music.js";
 import { generateScript, measure, pickVersion } from "./script.js";
+import { importScriptFile } from "./scriptfile.js";
 import { generateStoryboard } from "./storyboard.js";
 import { BUILTIN_IDS, describeTemplate, listTemplates, loadTemplate, parseTemplate, projectTemplate, saveTemplate, templateFile } from "./template.js";
 import { makeTemplate } from "./template-make.js";
@@ -102,6 +103,21 @@ async function main() {
       if (!name || !num || !text) throw new Error('예: npm run line-edit -- "육아템 추천" 1 "이거 모르면 손해예요" "손해"');
       const r = editLine(findProject(name), Number(num), text, highlight);
       console.log(`✅ ${num}번 문장을 바꿨습니다.\n   전: ${r.before}\n   후: ${r.after}`);
+      return;
+    }
+    case "script-file": {
+      // 개선 #24: 내가 쓴 스크립트 파일 넣기. npm run script-file -- "프로젝트 이름" 파일경로 [as-is|ai]
+      const [name, file, mode = "as-is"] = rest;
+      if (!name || !file) throw new Error('예: npm run script-file -- "육아템 추천" ~/Desktop/내스크립트.txt as-is');
+      if (mode !== "as-is" && mode !== "ai") throw new Error("방식은 as-is(그대로) 또는 ai(AI 정리) 중 하나입니다.");
+      const r = await importScriptFile(findProject(name), file, mode, autoYes);
+      if (!r) return;
+      const { chars, seconds } = measure(r.version.lines);
+      console.log(`✅ ${path.basename(file)} 을(를) ${r.n}안 「${r.version.label}」으로 넣고 이 버전으로 골랐습니다.`);
+      console.log(`   ${r.version.lines.length}문장 · ${chars}자 · 약 ${seconds}초`);
+      const long = r.version.lines.filter((l) => l.text.replace(/\s/g, "").length > 28).length;
+      if (long) console.log(`   ⚠️ 28자가 넘는 문장 ${long}개 — 자막이 길어요. 아래 편집 칸에서 나눠 주세요.`);
+      if (r.hasBoard) console.log("   ⚠️ 이미 만든 스토리보드는 예전 스크립트 기준입니다. 스토리보드 단계에서 [다시 만들기]를 눌러 주세요.");
       return;
     }
     case "script-save": {

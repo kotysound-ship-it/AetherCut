@@ -148,6 +148,7 @@ declare global {
       workspaceList(rel: string): Promise<{ name: string; dir: boolean }[]>;
       pickVideos(): Promise<string[]>;
       pickReference(): Promise<string | null>;
+      pickScriptFile(): Promise<string | null>;
       pathForFile(file: File): string;
       pickImages(): Promise<string[]>;
       addRefs(dir: string, paths: string[]): Promise<string[]>;

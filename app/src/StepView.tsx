@@ -262,6 +262,7 @@ function ScriptView({ project, onShown }: { project: Project; onShown?: (i: numb
           />
         </Section>
       ) : null}
+      <ScriptFileImport project={project} />
       <Section title={clips.length ? "촬영본 없이 스크립트 만들기" : s ? "스크립트 다시 만들기" : "스크립트 만들기"} note="3가지 버전을 만듭니다. 원하는 방향이 있으면 적어 주세요." right={<Paid />}>
         <AskRow
           placeholder="추가 요청 (선택) · 예: 더 짧게, 숫자로 시작"
@@ -290,6 +291,77 @@ function ScriptView({ project, onShown }: { project: Project; onShown?: (i: numb
         </>
       ) : null}
     </>
+  );
+}
+
+/**
+ * 개선 #24: 내가 쓴 스크립트 파일 넣기(.txt .md .docx .doc .rtf .odt). 끌어다 놓거나 [파일 첨부] →
+ * [그대로 넣기](무료, 문장마다 자막 한 줄로 자동 나눔) 또는 [AI로 자막 줄 정리](유료·승인 후, 내용은 원문 그대로).
+ * 새 버전(○안 · 내 스크립트)으로 덧붙고 바로 고른 버전이 됩니다. 아래 편집 칸에서 이어서 고칠 수 있어요.
+ */
+const SCRIPT_EXT = /\.(txt|md|markdown|docx|doc|rtf|odt)$/i;
+function ScriptFileImport({ project }: { project: Project }) {
+  const { start, busy } = useEngine();
+  const [file, setFile] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const choose = (f: string | null | undefined) => {
+    setMsg(null);
+    if (!f) return;
+    if (!SCRIPT_EXT.test(f)) return setMsg("글 파일(.txt .md .docx .doc .rtf .odt)만 넣을 수 있어요. 한글(.hwp)·PDF는 내용을 복사해 메모장이나 워드에 붙여 저장해 주세요.");
+    setFile(f);
+  };
+  const run = (mode: "as-is" | "ai") => {
+    if (!file) return;
+    void start(["script-file", project.dir, file, mode], mode === "ai" ? "내 스크립트 AI 정리" : "내 스크립트 넣기");
+    setFile(null);
+  };
+  const name = file ? file.split("/").pop() : null;
+  return (
+    <Section
+      title="내 스크립트 파일 넣기"
+      note="직접 쓴 나레이션 원고를 넣으면 문장마다 자막 한 줄로 나눠 새 버전으로 넣고, 그 버전을 고른 상태로 둡니다. [훅] [본문] [마무리] 표시가 있으면 구간도 그대로 따라요."
+    >
+      <div
+        className={`refdrop ${over ? "over" : ""}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          const f = e.dataTransfer.files[0];
+          if (f) choose(window.aether.pathForFile(f));
+        }}
+      >
+        <div className="ref-hint">
+          <span>{name ? `📄 ${name}` : "스크립트 파일(.txt .md .docx 등)을 여기에 끌어다 놓거나"}</span>
+          <span className="row-gap">
+            {name ? (
+              <button className="btn sm ghost" disabled={busy} onClick={() => setFile(null)}>
+                취소
+              </button>
+            ) : null}
+            <button className="btn sm" disabled={busy} onClick={() => void window.aether.pickScriptFile().then(choose)}>
+              {name ? "다른 파일" : "파일 첨부"}
+            </button>
+          </span>
+        </div>
+        {name ? (
+          <div className="row-end sf-actions">
+            <button className="btn" disabled={busy} title="AI 없이 문장 끝(. ? !)과 줄바꿈 기준으로 나눕니다" onClick={() => run("as-is")}>
+              그대로 넣기 <span className="chip ok">무료</span>
+            </button>
+            <button className="btn primary" disabled={busy} title="내용·말투는 그대로 두고 자막 줄 나누기·강조 단어·이모지·첫 화면 제목만 AI가 정합니다" onClick={() => run("ai")}>
+              AI로 자막 줄 정리 <span className="chip paid">유료 · 승인 후</span>
+            </button>
+          </div>
+        ) : null}
+        {msg ? <div className="notice warn">{msg}</div> : null}
+      </div>
+    </Section>
   );
 }
 

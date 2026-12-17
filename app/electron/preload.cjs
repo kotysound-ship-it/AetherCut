@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld("aether", {
   workspaceList: (rel) => ipcRenderer.invoke("workspace:list", rel),
   pickVideos: () => ipcRenderer.invoke("dialog:videos"),
   pickReference: () => ipcRenderer.invoke("dialog:reference"),
+  pickScriptFile: () => ipcRenderer.invoke("dialog:script"),
   // 참고 이미지(제품 사진 등) 첨부: 끌어다 놓은 파일의 경로 · 파일 고르기 · 프로젝트에 넣기/빼기
   pathForFile: (file) => webUtils.getPathForFile(file),
   pickImages: () => ipcRenderer.invoke("dialog:images"),
